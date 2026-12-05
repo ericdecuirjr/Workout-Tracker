@@ -1,5 +1,6 @@
 const exercises=['Bench Press','Dumbbell Press','Squat','Deadlift','Dumbbell Row','Lat Pulldown','Pull-up','Overhead Press','Biceps Curl','Triceps Pushdown','Lunge','Kettlebell Swing','Push-up','Cable Row','Goblet Squat','Dumbbell Romanian Deadlift','Bulgarian Split Squat','Cable Chest Fly','Incline Dumbbell Press','Dumbbell Lateral Raise','Face Pull','Cable Lateral Raise','Cable Curl','Hammer Curl','Overhead Triceps Extension','Triceps Dip','Hanging Knee Raise','Plank','Kettlebell Goblet Squat','Kettlebell Clean and Press','Single-leg Romanian Deadlift','Calf Raise','Reverse Fly','Cable Wood Chop','Jump Squat','Dumbbell Push Press','Explosive Incline Push-up','Lateral Bound','Dumbbell Step-up','Cable Rotational Punch','Hip Flexor Stretch','Thoracic Rotation','Shoulder Mobility','Bodyweight Squat','Fast Calf Raise','Dumbbell Squat','Dumbbell Bench Press'];const $=id=>document.getElementById(id);const key='workout-tracker-v1';let sets=[];try{sets=JSON.parse(localStorage.getItem(key)||'[]')}catch{};if(!Array.isArray(sets))sets=[];const save=()=>localStorage.setItem(key,JSON.stringify(sets));function choices(){const all=[...new Set([...exercises,...sets.map(s=>s.exercise)])].sort();for(const id of ['exercise','chartExercise']){const old=$(id).value;$(id).innerHTML=all.map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');if(all.includes(old))$(id).value=old}}function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function formLink(){const ex=$('custom').value.trim()||$('exercise').value;$('formlink').href='https://www.youtube.com/results?search_query='+encodeURIComponent(ex+' exercise proper form')}// Phase 7 quick logging keeps workout-tracker-v1 and the existing set record schema intact.
 let lastSavedId=null;
+let refreshPlannedLog=()=>{};
 function selectedExercise(){return $('custom').value.trim()||$('exercise').value}
 function lastSetFor(name){
   for(let i=sets.length-1;i>=0;i--){if(sets[i].exercise===name)return sets[i]}
@@ -16,6 +17,7 @@ function updateLastSetHint(){
   $('repeatLastSet').disabled=!s;
   $('lastSetHint').textContent=s?'Last logged: '+Number(s.weight)+' lb × '+Number(s.reps)+' reps · '+new Date(s.date).toLocaleDateString():'No prior sets for this exercise.';
   formLink();
+  refreshPlannedLog();
 }
 function populateFromLast(){
   const s=lastSetFor(selectedExercise());if(!s)return false;
@@ -440,6 +442,8 @@ function renderPlan(){
     const buttons=document.createElement('div');buttons.className='row';
     const log=document.createElement('button');log.type='button';log.textContent='Log this';
     log.onclick=()=>{
+      logSession='weekly:'+day.weekday;
+      keepLogSession=true;
       const inList=[...$('exercise').options].some(x=>x.value===name);
       $('custom').value=inList?'':name;
       if(inList)$('exercise').value=name;
@@ -606,6 +610,8 @@ function renderPowerCycle(){
     const actions=document.createElement('div');actions.className='row';
     const log=document.createElement('button');log.type='button';log.textContent='Log this';
     log.onclick=()=>{
+      logSession='power:'+powerViewWeek+':'+day.id;
+      keepLogSession=true;
       const inList=[...$('exercise').options].some(o=>o.value===name);
       $('custom').value=inList?'':name;
       if(inList)$('exercise').value=name;
@@ -659,3 +665,84 @@ async function saveExportFile(filename,contents,mime){
   document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
+
+// The logger resolves prescriptions from the live plan, including off-schedule sessions.
+let logSession=null;
+let logContext='';
+function loggerSessions(){
+  const week=cycleStatus().week;
+  const sessions=planState.map(day=>({
+    key:'weekly:'+day.weekday, weekday:day.weekday, active:!powerState.active,
+    label:weekdayName(day)+' · '+dayTitle(day), moves:day.moves
+  }));
+  const viewedWeek=Number(logSession?.split(':')[1]);
+  const weeks=new Set([week]);
+  if(logSession?.startsWith('power:') && viewedWeek>=1 && viewedWeek<=8)weeks.add(viewedWeek);
+  for(const w of weeks){
+    for(const day of powerDays){
+      if(!powerState.active && logSession!=='power:'+w+':'+day.id)continue;
+      sessions.push({key:'power:'+w+':'+day.id, weekday:day.weekday, active:powerState.active && w===week,
+        label:'Week '+w+' · '+weekDays[day.weekday-1]+' · '+day.label,
+        moves:getPowerMoves(w,day.id).map(([name,prescription])=>({name,prescription}))});
+    }
+  }
+  return sessions;
+}
+function selectLogMove(name){
+  const listed=[...$('exercise').options].some(option=>option.value===name);
+  $('custom').value=listed?'':name;
+  if(listed)$('exercise').value=name;
+  if(!populateFromLast()){
+    $('weight').value='';$('reps').value='';$('notes').value='';$('setType').value='Standard';
+  }
+  updateLastSetHint();
+  $('exercise').dispatchEvent(new Event('change',{bubbles:true}));
+}
+function renderPlannedLog(selectFirst=false){
+  const sessions=loggerSessions();
+  const weekday=new Date().getDay()||7;
+  if(logSession===null || (logSession && !sessions.some(s=>s.key===logSession))){
+    logSession=sessions.find(s=>s.active && s.weekday===weekday)?.key||'';
+    selectFirst=true;
+  }
+  const select=$('logWorkout');
+  select.replaceChildren(new Option('Free workout',''));
+  sessions.forEach(s=>select.add(new Option(s.label,s.key)));
+  select.value=logSession;
+  const session=sessions.find(s=>s.key===logSession);
+  const moves=session?.moves||[];
+  $('logRoutine').hidden=!moves.length;
+  if(selectFirst && moves.length){selectLogMove(moves[0].name);return}
+  const today=localDay(new Date());
+  const counts=new Map();
+  for(const set of sets){
+    if(localDay(set.date)===today)counts.set(set.exercise,(counts.get(set.exercise)||0)+1);
+  }
+  const target=$('plannedMoves');target.replaceChildren();
+  moves.forEach(move=>{
+    const button=document.createElement('button');button.type='button';button.className='day-chip';
+    const selected=move.name===selectedExercise();
+    button.setAttribute('aria-pressed',String(selected));
+    button.classList.toggle('selected',selected);
+    button.textContent=move.name+' · '+(move.prescription||'Open sets')+' · '+(counts.get(move.name)||0)+' logged today';
+    button.onclick=()=>{selectLogMove(move.name);$('weight').focus()};
+    target.append(button);
+  });
+  const move=moves.find(m=>m.name===selectedExercise());
+  const hint=$('logPrescription');
+  hint.hidden=!move && !(session && !moves.length);
+  if(move){
+    const done=counts.get(move.name)||0;
+    const total=/^\s*(\d+)\s*[×x]/i.exec(move.prescription);
+    const progress=total && done<Number(total[1])?'Set '+(done+1)+' of '+total[1]:done+' sets logged today';
+    hint.textContent=move.name+' · '+progress+' · '+(move.prescription||'Open sets');
+  }else hint.textContent=session && !moves.length?'No exercises planned for this session.':'';
+}
+refreshPlannedLog=()=>{if(!$('log').hidden)renderPlannedLog()};
+$('logWorkout').onchange=()=>{logSession=$('logWorkout').value;renderPlannedLog(true)};
+let keepLogSession=false;
+document.querySelectorAll('[data-tab="log"]').forEach(button=>button.addEventListener('click',()=>{
+  const context=localDay(new Date())+'|'+powerState.active;
+  if(logContext && logContext!==context && !keepLogSession)logSession=null;
+  logContext=context;keepLogSession=false;renderPlannedLog();
+}));
