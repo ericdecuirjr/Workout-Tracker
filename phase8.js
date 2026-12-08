@@ -170,6 +170,7 @@
       'Include balanced movement patterns, warm-up guidance in the prescriptions where appropriate, safe gradual progression, recovery, and an achievable training load.',
       'For explosive work prefer low volume, excellent technique and complete recovery. Avoid all-out 1RM testing and specify safe alternatives when appropriate.',
       'Return ONLY valid JSON: a single array of '+days+' day objects, with no markdown fences and no introduction.',
+      'To prescribe a superset, add the same label (for example, superset A) to both exercise prescriptions and put rest after the second exercise.',
       'Schema: [{"weekday":1,"type":"Custom","title":"Session name","moves":[{"name":"Exercise name","prescription":"3 × 8–10; rest 90 sec"}]}].',
       'Every day type must be exactly "Custom"; weekday must match the weekdays above; each title 80 chars max; each day has 3–10 exercises; name 100 chars max; prescription 120 chars max.',
       'Use plain exercise names and practical sets, reps, rest, and progression cues. Do not include extra JSON keys.'
