@@ -116,8 +116,12 @@ function saveQuickSet(exercise,weight,reps,type,notes){
   $('undoSet').hidden=false;
   refreshQuickLog();
   setLogFeedback('Saved '+setSummary(record)+'. Ready for your next set.');
-  if($('autoRest').checked){
-    pause();remaining=duration;clock();startRest();
+  const next=nextLoggedMove(exercise);
+  if(next.move && next.move.name!==exercise)selectLogMove(next.move.name);
+  $('logPrescription').scrollIntoView({block:'nearest'});
+  if($('autoRest').checked && (next.between || next.complete))skipRest();
+  else if($('autoRest').checked){
+    pause();remaining=next.rest || duration;clock();startRest();
   }
   return true;
 }
@@ -130,10 +134,8 @@ $('repeatLastSet').onclick=()=>{
   const name=selectedExercise(),s=lastSetFor(name);
   if(!s)return;
   const values=lastSetFields(s);
-  if(saveQuickSet(name,values.weight,values.reps,values.type,values.notes)){
-    $('weight').value=values.weight;$('reps').value=values.reps;
-    $('setType').value=values.type;$('notes').value=values.notes;
-  }
+  populateFromLast();
+  saveQuickSet(name,values.weight,values.reps,values.type,values.notes);
 };
 $('form').onsubmit=e=>{
   e.preventDefault();
@@ -150,12 +152,13 @@ document.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>{
 });
 $('undoSet').onclick=()=>{
   if(lastSavedId===null)return;
+  const removed=sets.find(s=>s.id===lastSavedId);
   const updated=sets.filter(s=>s.id!==lastSavedId);
   if(updated.length===sets.length){lastSavedId=null;$('undoSet').hidden=true;return}
   try{localStorage.setItem(key,JSON.stringify(updated))}
   catch(err){setLogFeedback('Could not undo; storage is unavailable.',true);return}
   sets=updated;lastSavedId=null;$('undoSet').hidden=true;
-  refreshQuickLog();setLogFeedback('Last saved set removed.');
+  refreshQuickLog();selectLogMove(removed.exercise);setLogFeedback('Last saved set removed.');
 };
 renderTodaySets();renderRecentExercises();updateLastSetHint();document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['dashboard','plan','power','log','history','progress'].forEach(id=>$(id).hidden=id!==b.dataset.tab);if(b.dataset.tab==='dashboard'){renderDashboard();renderWeeklySchedule()};if(b.dataset.tab==='power')renderPowerCycle();if(b.dataset.tab==='history')renderHistory();if(b.dataset.tab==='progress'){draw();window.refreshPhase8Analytics?.()}});function renderHistory(){$('entries').innerHTML=sets.length?'':'<p>No sets logged yet.</p>';[...sets].reverse().forEach(s=>{const a=document.createElement('article');const title=document.createElement('strong');title.textContent=s.exercise+' — '+s.weight+' lb × '+s.reps;const small=document.createElement('small');small.textContent=new Date(s.date).toLocaleString()+(s.notes?' · '+s.notes:'');const del=document.createElement('button');del.textContent='Delete';del.onclick=()=>{if(confirm('Delete this set?')){sets=sets.filter(x=>x.id!==s.id);save();renderHistory();refreshQuickLog()}};title.textContent=s.exercise+' — '+setSummary(s);a.append(del,editButton(s),title,document.createElement('br'),small);$('entries').append(a)})}function draw(){const c=$('chart'),ctx=c.getContext('2d'),data=sets.filter(s=>s.exercise===$('chartExercise').value).sort((a,b)=>a.date.localeCompare(b.date));ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#526174';ctx.font='17px sans-serif';if(!data.length){ctx.fillText('Log sets to see your progress.',30,65);$('summary').textContent='';return}const metric=$('metric').value;const values=data.map(x=>metric==='volume'?x.weight*x.reps:metric==='estimated'?x.weight*(1+x.reps/30):x.weight);const weights=values,min=Math.min(...weights),max=Math.max(...weights),lo=Math.max(0,min-5),hi=max+5;ctx.strokeStyle='#dce3ed';for(let i=0;i<=4;i++){let y=260-i*50;ctx.beginPath();ctx.moveTo(55,y);ctx.lineTo(610,y);ctx.stroke();ctx.fillText((lo+(hi-lo)*i/4).toFixed(0),12,y+5)}ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#2563eb';data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()});$('summary').textContent=data.length+' sets · Best '+metric+': '+max.toFixed(1)+' · Latest: '+values[values.length-1].toFixed(1)}$('chartExercise').onchange=draw;$('metric').onchange=draw;$('export').onclick=()=>{const rows=[['Date','Exercise','Weight (lb)','Reps','Notes'],...sets.map(s=>[s.date,s.exercise,s.weight,s.reps,s.notes])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');saveExportFile('workout-history.csv',csv,'text/csv')};
 let duration=90,remaining=90,interval=null,restDeadline=null;
@@ -253,6 +256,16 @@ document.querySelectorAll('[data-seconds]').forEach(b=>b.onclick=()=>{
   $('start').textContent='Start rest';
   $('restStatus').textContent='Rest timer set to '+duration+' seconds.';
 });
+function skipRest(){
+  pause();remaining=0;clock();
+  $('start').textContent='Start rest';
+  $('restStatus').textContent='Ready for your next set.';
+}
+$('skipRest').onclick=skipRest;
+$('extendRest').onclick=()=>{
+  if(interval){restDeadline+=30000;tickRest()}
+  else{remaining+=30;clock()}
+};
 function startRest(){
   if(interval)return;
   if(remaining<=0)remaining=duration;
@@ -402,7 +415,7 @@ function renderEditor(){
     typeLabel.append(typeSelect);grid.append(weekdayLabel,typeLabel);
     const details=document.createElement('details');
     const summary=document.createElement('summary');summary.textContent='Edit workout exercises';
-    const hint=document.createElement('p');hint.className='help';hint.textContent='One exercise per line. Add sets/reps after a | symbol.';
+    const hint=document.createElement('p');hint.className='help';hint.textContent='One exercise per line. Add sets/reps after a | symbol. To pair two exercises, add “superset A” to both prescriptions. Add “rest 90 sec” to the second exercise for a timed rest.';
     const titleLabel=document.createElement('label');titleLabel.textContent='Custom workout name (optional)';
     const titleInput=document.createElement('input');titleInput.dataset.field='title';titleInput.value=day.title;
     titleInput.placeholder='e.g., Strength circuit';titleInput.maxLength=80;
@@ -747,6 +760,37 @@ function selectLogMove(name){
   updateLastSetHint();
   $('exercise').dispatchEvent(new Event('change',{bubbles:true}));
 }
+function setTarget(move){
+  const match=/^\s*(\d+)\s*[×x]/i.exec(move.prescription);
+  return match?Number(match[1]):Infinity;
+}
+function todayMoveCounts(){
+  const counts=new Map(),today=localDay(new Date());
+  for(const set of sets){
+    if(localDay(set.date)===today)counts.set(set.exercise,(counts.get(set.exercise)||0)+1);
+  }
+  return counts;
+}
+// A shared label identifies a pair. A bare "superset" does not identify a partner.
+function supersetLabel(move){
+  return /\bsuperset\s+([a-z]|\d+)\b/i.exec(move.prescription)?.[1].toLowerCase();
+}
+function nextLoggedMove(name){
+  const moves=loggerSessions().find(session=>session.key===logSession)?.moves||[];
+  const index=moves.findIndex(move=>move.name===name);
+  if(index<0)return {};
+  const current=moves[index],counts=todayMoveCounts();
+  const done=move=>counts.get(move.name)||0;
+  const pending=move=>done(move)<setTarget(move);
+  const label=supersetLabel(current);
+  const group=label?moves.filter(move=>supersetLabel(move)===label):[];
+  const pair=group.length===2?group:[];
+  const next=pair.filter(pending).sort((a,b)=>done(a)-done(b))[0];
+  const move=next || (pending(current)?current:moves.slice(index+1).find(pending)||moves.find(pending));
+  const restMatch=/\brest\s+(\d+)\s*(sec(?:onds?)?|s|min(?:utes?)?)\b/i.exec(current.prescription);
+  return {move,complete:!move,between:next===pair[1] && Boolean(next) && done(pair[0])>done(next),
+    rest:restMatch?Number(restMatch[1])*(/^m/i.test(restMatch[2])?60:1):null};
+}
 function renderPlannedLog(selectFirst=false){
   const sessions=loggerSessions();
   const weekday=new Date().getDay()||7;
@@ -767,10 +811,7 @@ function renderPlannedLog(selectFirst=false){
   }
   if(selectFirst && moves.length){selectLogMove(moves[0].name);return}
   const today=localDay(new Date());
-  const counts=new Map();
-  for(const set of sets){
-    if(localDay(set.date)===today)counts.set(set.exercise,(counts.get(set.exercise)||0)+1);
-  }
+  const counts=todayMoveCounts();
   const target=$('plannedMoves');target.replaceChildren();
   moves.forEach(move=>{
     const button=document.createElement('button');button.type='button';button.className='day-chip';
@@ -783,17 +824,18 @@ function renderPlannedLog(selectFirst=false){
   });
   const move=moves.find(m=>m.name===selectedExercise());
   const previous=lastSetFor(selectedExercise());
-  const timed=move?/\b(sec(?:ond)?s?)\b/i.test(move.prescription):previous?.unit==='seconds';
+  const timed=move?/\b(sec(?:ond)?s?)\b/i.test(move.prescription.split(/\brest\b/i)[0]):previous?.unit==='seconds';
   $('amountLabel').textContent=timed?'Seconds':'Reps';
   $('repeatLastSet').disabled=!previous || (previous.unit==='seconds')!==Boolean(timed);
   const hint=$('logPrescription');
-  hint.hidden=!move && !(session && !moves.length);
+  hint.hidden=false;
   if(move){
     const done=counts.get(move.name)||0;
     const total=/^\s*(\d+)\s*[×x]/i.exec(move.prescription);
     const progress=total && done<Number(total[1])?'Set '+(done+1)+' of '+total[1]:done+' sets logged today';
-    hint.textContent=move.name+' · '+progress+' · '+(move.prescription||'Open sets');
-  }else hint.textContent=session && !moves.length?'No exercises planned for this session.':'';
+    const paired=supersetLabel(move) && moves.filter(m=>supersetLabel(m)===supersetLabel(move)).length===2;
+    hint.textContent=moves.every(m=>(counts.get(m.name)||0)>=setTarget(m))?'Planned sets complete':move.name+' · '+(paired?'Round '+(done+1)+' · ':'')+progress+' · '+(move.prescription||'Open sets');
+  }else hint.textContent=session && !moves.length?'No exercises planned for this session.':selectedExercise();
   position={day:today,power:powerState.active,session:logSession,exercise:selectedExercise(),label:move?hint.textContent:selectedExercise()};
   try{localStorage.setItem(resumeKey,JSON.stringify(position))}catch{}
   showResume();
