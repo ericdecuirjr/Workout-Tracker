@@ -68,7 +68,7 @@ jobs:
         run: |
           mkdir -p assets
           cp icon-source.png assets/icon.png
-          npx capacitor-assets generate --android --iconBackgroundColor '#2563eb' --splashBackgroundColor '#f8fafc'
+          npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#f8fafc'
       
       - name: Set Android version code
         shell: bash
