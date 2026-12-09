@@ -37,11 +37,12 @@
   };
   const currentExercise=()=>($('custom').value.trim()||$('exercise').value);
   const goalNames={strength:'Strength',muscle:'Muscle growth',power:'Explosive power',general:'General fitness',endurance:'Endurance'};
+  $('trackMode').addEventListener('change',renderProgression);
   $('progressionGoal').value=preferences.goal;
   $('progressionIncrement').value=String(preferences.increase);
   function renderProgression(){
     const name=currentExercise();
-    const result=I.progression(sets,name,preferences.goal,preferences.increase);
+    const result=I.progression(sets,name,preferences.goal,preferences.increase,undefined,$('trackMode').value);
     const message=$('progressionMessage');
     message.textContent=result.message;
     $('progressionRecommendation').textContent=result.weight!==null
@@ -78,7 +79,7 @@
   });
   // Track other quick-log controls without changing their behavior.
   $('useLastSet').addEventListener('click',renderProgression);
-  $('repeatLastSet').addEventListener('click',renderProgression);
+
 
   $('muscleWindow').value=$('insightsWindow').value;
   const muscleGroups=I.GROUPS.filter(g=>g!=='Unmapped');
@@ -172,7 +173,7 @@
       lines.push('Exercise names recently logged: '+(names.join('; ').slice(0,1400)||'None')+'.');
       if($('coachIncludeLoads').checked){
         const subset=names.slice(0,15).map(name=>{
-          const p=I.progression(sets,name,goal,preferences.increase);
+          const p=I.progression(sets,name,goal,preferences.increase,undefined,exerciseMethod(name));
           return name+': '+p.message;
         });
         lines.push('Recent exercise progression suggestions (model-based, not coaching diagnoses): '+subset.join(' | ').slice(0,3500));
