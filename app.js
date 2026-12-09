@@ -105,6 +105,7 @@ function saveQuickSet(exercise,weight,reps,type,notes){
     setLogFeedback('Enter a valid exercise, weight, and whole-number reps.',true);return false;
   }
   const record={id:Date.now()+Math.random(),date:new Date().toISOString(),exercise,weight,reps,notes:(type==='Standard'?'':'['+type+'] ')+notes};
+  record.session=logSession||'';
   record.tracking=$('trackMode').value;
   if(record.tracking!=='load')record.weight=0;
   if(record.tracking==='band')record.band=$('bandName').value.trim();
@@ -731,21 +732,46 @@ function currentPosition(){
 }
 let logSession=currentPosition()?position.session:null;
 let restoreMove=currentPosition()?position.exercise:null;
-function showResume(){
-  const home=document.querySelector('[data-quick-tab="log"]');
-  if(currentPosition()){
-    home.querySelector('strong').textContent='Resume workout';
-    home.dataset.target='form';
-    home.querySelector('span').textContent=position.label||position.exercise;
-  }
+function renderHomeWorkout(){
+  const sessions=loggerSessions().filter(s=>s.active);
+  const weekday=new Date().getDay()||7;
+  const scheduled=sessions.find(s=>s.weekday===weekday);
+  const recent=currentPosition() && sessions.find(s=>s.key===position.session);
+  const recentCounts=recent && todayMoveCounts(recent.key);
+  const underway=recent && recent.moves.some(m=>recentCounts.has(m.name));
+  const session=underway?recent:scheduled;
+  const counts=todayMoveCounts(session?.key);
+  const moves=session?.moves||[];
+  const pending=moves.filter(m=>(counts.get(m.name)||0)<setTarget(m));
+  const current=(underway && pending.find(m=>m.name===position.exercise)) || pending[0];
+  const completed=moves.length-pending.length;
+  const started=moves.some(m=>counts.has(m.name));
+  const next=sessions.filter(s=>s.weekday!==weekday).sort((a,b)=>
+    (a.weekday-weekday+7)%7-(b.weekday-weekday+7)%7)[0] || scheduled;
+  $('homeSession').textContent=session?.title||'Rest day';
+  $('homeProgress').textContent=moves.length?completed+' of '+moves.length+' exercises complete':'';
+  $('homeBar').hidden=!moves.length;
+  $('homeBar').max=moves.length||1;$('homeBar').value=completed;
+  const target=current && setTarget(current);
+  $('homeExercise').textContent=current?current.name+(Number.isFinite(target)?' · Set '+((counts.get(current.name)||0)+1)+' of '+target:''):
+    moves.length?'Workout complete':session?'No exercises planned':'';
+  $('homeNext').textContent=next?.label||'';
+  $('nextWorkoutCard').hidden=!next;
+  const action=$('homeWorkoutAction');
+  action.textContent=current?(started?'Resume workout':'Start workout'):moves.length?'Review workout':'Log a free workout';
+  action.onclick=()=>{
+    logSession=moves.length?session.key:'';restoreMove=null;keepLogSession=true;
+    document.querySelector('[data-tab="log"]').click();
+    if(moves.length)selectLogMove((current||moves[0]).name);
+    window.scrollTo(0,0);
+  };
 }
-showResume();
 let logContext='';
 function loggerSessions(){
   const week=cycleStatus().week;
   const sessions=planState.map(day=>({
     key:'weekly:'+day.weekday, weekday:day.weekday, active:!powerState.active,
-    label:weekdayName(day)+' · '+dayTitle(day), moves:day.moves
+    title:dayTitle(day), label:weekdayName(day)+' · '+dayTitle(day), moves:day.moves
   }));
   const viewedWeek=Number(logSession?.split(':')[1]);
   const weeks=new Set([week]);
@@ -754,7 +780,7 @@ function loggerSessions(){
     for(const day of powerDays){
       if(!powerState.active && logSession!=='power:'+w+':'+day.id)continue;
       sessions.push({key:'power:'+w+':'+day.id, weekday:day.weekday, active:powerState.active && w===week,
-        label:'Week '+w+' · '+weekDays[day.weekday-1]+' · '+day.label,
+        title:day.label, label:'Week '+w+' · '+weekDays[day.weekday-1]+' · '+day.label,
         moves:getPowerMoves(w,day.id).map(([name,prescription])=>({name,prescription}))});
     }
   }
@@ -771,10 +797,10 @@ function setTarget(move){
   const match=/^\s*(\d+)\s*[×x]/i.exec(move.prescription);
   return match?Number(match[1]):Infinity;
 }
-function todayMoveCounts(){
+function todayMoveCounts(session=logSession){
   const counts=new Map(),today=localDay(new Date());
   for(const set of sets){
-    if(localDay(set.date)===today)counts.set(set.exercise,(counts.get(set.exercise)||0)+1);
+    if(localDay(set.date)===today && (session===null || set.session===undefined || set.session===session))counts.set(set.exercise,(counts.get(set.exercise)||0)+1);
   }
   return counts;
 }
@@ -812,6 +838,7 @@ function renderPlannedLog(selectFirst=false){
   select.value=logSession;
   const session=sessions.find(s=>s.key===logSession);
   const moves=session?.moves||[];
+  $('logTitle').textContent=session?.title||'Log a set';
   $('logRoutine').hidden=!moves.length;
   if(restoreMove){
     const name=restoreMove;restoreMove=null;
@@ -826,8 +853,18 @@ function renderPlannedLog(selectFirst=false){
     const selected=move.name===selectedExercise();
     button.setAttribute('aria-pressed',String(selected));
     button.classList.toggle('selected',selected);
-    button.textContent=((counts.get(move.name)||0)>=setTarget(move)?'✓ ':'')+move.name+' · '+(move.prescription||'Open sets')+' · '+(counts.get(move.name)||0)+' logged today';
-    button.onclick=()=>{selectLogMove(move.name);($('weightField').hidden?$('reps'):$('weight')).focus()};
+    const done=counts.get(move.name)||0,goal=setTarget(move);
+    const mark=document.createElement('span');
+    mark.className='move-mark';
+    const complete=done>=goal;
+    mark.textContent=complete?'✓':'';
+    mark.setAttribute('aria-hidden','true');
+    button.classList.toggle('complete',complete);
+    const title=document.createElement('strong');title.textContent=move.name;
+    const amount=document.createElement('span');amount.className='move-count';
+    amount.textContent=Number.isFinite(goal)?done+' of '+goal:done+' logged';
+    button.append(mark,title,amount);
+    button.onclick=()=>selectLogMove(move.name);
     target.append(button);
   });
   const move=moves.find(m=>m.name===selectedExercise());
@@ -853,7 +890,7 @@ function renderPlannedLog(selectFirst=false){
   $('bandField').hidden=mode!=='band';
   $('bandName').required=mode==='band';
   $('amountLabel').textContent=mode==='time'?'Seconds':mode==='quality'?'Quality reps':'Reps';
-  const reference=comparableSet(name,mode,counts.get(name)||0);
+  const reference=comparableSet(name,mode,todayMoveCounts(null).get(name)||0);
   $('lastSetHint').textContent=reference?'Last time · '+setSummary(reference)+' · '+new Date(reference.date).toLocaleDateString():'No matching set from a previous day.';
   $('useLastSet').hidden=mode!=='load'||!reference;
   $('useLastSet').dataset.weight=reference?.weight??'';
@@ -871,7 +908,7 @@ function renderPlannedLog(selectFirst=false){
   }else hint.textContent=session && !moves.length?'No exercises planned for this session.':selectedExercise();
   position={day:today,power:powerState.active,session:logSession,exercise:selectedExercise(),label:move?hint.textContent:selectedExercise()};
   try{localStorage.setItem(resumeKey,JSON.stringify(position))}catch{}
-  showResume();
+  renderHomeWorkout();
 }
 refreshPlannedLog=()=>{if(!$('log').hidden)renderPlannedLog()};
 $('logWorkout').onchange=()=>{logSession=$('logWorkout').value;renderPlannedLog(true)};
@@ -881,3 +918,8 @@ document.querySelectorAll('[data-tab="log"]').forEach(button=>button.addEventLis
   if(!keepLogSession && ((logContext && logContext!==context) || (restoreMove && !currentPosition()))){logSession=null;restoreMove=null}
   logContext=context;keepLogSession=false;renderPlannedLog();
 }));
+
+document.querySelector('[data-tab="dashboard"]').addEventListener('click',renderHomeWorkout);
+window.addEventListener('pageshow',renderHomeWorkout);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderHomeWorkout()});
+renderHomeWorkout();

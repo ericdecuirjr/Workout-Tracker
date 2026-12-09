@@ -237,3 +237,17 @@ body:has(#dashboard[hidden]) .brand-header{display:none}
 #log [hidden]{display:none!important}
 #nextExercise:empty{display:none}
 @media(max-width:760px){#logDock{bottom:calc(72px + env(safe-area-inset-bottom,0px))}}
+.today-workout h2{font-size:2rem;line-height:1.12;margin:.5rem 0}
+.today-workout progress{display:block;width:100%;height:9px;accent-color:#ae1930}
+.today-workout progress[hidden]{display:none}
+.today-workout p:empty{display:none}
+#homeExercise{font-weight:650}
+#homeWorkoutAction{width:100%;background:#ac1930;color:white;min-height:46px}
+#homeNext{margin:.4rem 0 0}
+#plannedMoves{display:grid;border:1px solid #d5d9df;border-radius:12px;overflow:hidden}
+#plannedMoves .day-chip{display:grid;grid-template-columns:23px 1fr auto;align-items:center;gap:10px;text-align:left;margin:0;padding:12px 9px;border:0;border-left:4px solid transparent;border-radius:0;background:white;color:#182333;min-height:48px}
+#plannedMoves .day-chip+.day-chip{border-top:1px solid #d5d9df}
+#plannedMoves .selected{background:#fff0f1;border-left-color:#ae1930}
+.move-mark{border:1.5px solid #66717d;border-radius:50%;width:19px;height:19px;display:grid;place-items:center;font-size:13px}
+.complete .move-mark{color:white;border-color:#ae1930;background:#ae1930}
+.move-count{white-space:nowrap;font-variant-numeric:tabular-nums}
