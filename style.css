@@ -226,3 +226,14 @@ details.card{scroll-margin-top:22px}
 .timer-preferences{margin-top:14px;padding-top:8px;border-top:1px solid #e0e6ef}
 .timer-preferences .auto-rest{margin:12px 0}
 .timer-preferences .small-action{margin:5px 0 0}
+body:has(#dashboard[hidden]) .brand-header{display:none}
+#logPrescription{font-size:1.4rem;font-weight:750;border-left:4px solid #b22234;background:#faf7f7;padding:12px}
+#log .stepper input{font-size:1.45rem;font-weight:650}
+#log .day-chip.selected,#logDock .primary{background:#a51e30;color:white;border-color:#a51e30}
+#logDock{position:sticky;bottom:0;z-index:8;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:white;padding:8px;border-top:1px solid #dadde0}
+#logDock .primary{flex:1}
+#dockRest{display:flex;align-items:center;gap:4px}
+#dockClock{font-variant-numeric:tabular-nums}
+#log [hidden]{display:none!important}
+#nextExercise:empty{display:none}
+@media(max-width:760px){#logDock{bottom:calc(72px + env(safe-area-inset-bottom,0px))}}
