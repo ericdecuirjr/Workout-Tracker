@@ -60,17 +60,27 @@
     return {period, groups:GROUPS.map(name=>groups[name]), totalSets:period.entries.length};
   }
   function isPowerMovement(name) {
-    return /jump|bound|plyo|explosive|swing|snatch|clean|throw|sprint|push press/i.test(String(name||''));
+    return /jump|bound|plyo|explosive|swing|snatch|clean|throw|sprint|push press|speed squat/i.test(String(name||''));
+  }
+  function trackingMode(name, prescription='', previous) {
+    if (/jump|bound|plyo/i.test(name)) return 'quality';
+    if (/band/i.test(name)) return 'band';
+    if (/battle ropes?|plank/i.test(name) || /\b(sec(?:ond)?s?|min(?:ute)?s?)\b/i.test(prescription.split(/\brest\b/i)[0])) return 'time';
+    if (/bodyweight/i.test(name)) return 'body';
+    return previous?.tracking || (previous?.unit==='seconds'?'time':'load');
   }
   function isStandard(s) {
     return !/^\s*\[(?:drop set|superset)\]/i.test(String(s.notes||''));
   }
-  function progression(raw, name, goal, increment, now) {
+  function progression(raw, name, goal, increment, now, method) {
     const target=TARGETS[goal]||TARGETS.muscle;
     const step=[2.5,5,10].includes(Number(increment))?Number(increment):5;
     const today=localDay(now || new Date());
     if (!name) return {kind:'empty',message:'Choose an exercise to see a recommendation.',weight:null,reps:null};
-    const entries=validSets(raw).filter(s=>s.exercise===name && isStandard(s) &&
+    const mode=method || trackingMode(name,'',raw.filter(s=>s.exercise===name).at(-1));
+    const cues={band:'Repeat the same band and compare controlled reps.',body:'Build controlled bodyweight reps before changing difficulty.',time:'Repeat your interval in seconds while maintaining a consistent pace.',quality:'Keep reps crisp. End the set when speed or landing quality drops.'};
+    if(cues[mode]) return {kind:mode==='quality'?'power':mode,message:cues[mode],weight:null,reps:null};
+    const entries=validSets(raw).filter(s=>s.exercise===name && (!s.tracking || s.tracking===mode) && s.unit!=='seconds' && isStandard(s) &&
       Number(s.reps)<=30 && new Date(s.date)<=new Date(now||Date.now()) &&
       localDay(s.date)!==today);
     const byDay=new Map();
@@ -109,5 +119,5 @@
     const next=Math.min(target[1],minReps+1);
     return {kind:'reps',message:'Stay at '+currentWeight+' lb and target '+next+' good reps. Consider more weight only after two consistent full sessions at '+target[1]+' reps.',weight:currentWeight,reps:next};
   }
-  return {GROUPS,TARGETS,localDay,validSets,primaryGroup,periodData,muscleSummary,progression,isPowerMovement};
+  return {GROUPS,TARGETS,localDay,validSets,primaryGroup,periodData,muscleSummary,progression,isPowerMovement,trackingMode};
 });

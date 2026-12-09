@@ -1,7 +1,21 @@
 const exercises=['Bench Press','Dumbbell Press','Squat','Deadlift','Dumbbell Row','Lat Pulldown','Pull-up','Overhead Press','Biceps Curl','Triceps Pushdown','Lunge','Kettlebell Swing','Push-up','Cable Row','Goblet Squat','Dumbbell Romanian Deadlift','Bulgarian Split Squat','Cable Chest Fly','Incline Dumbbell Press','Dumbbell Lateral Raise','Face Pull','Cable Lateral Raise','Cable Curl','Hammer Curl','Overhead Triceps Extension','Triceps Dip','Hanging Knee Raise','Plank','Kettlebell Goblet Squat','Kettlebell Clean and Press','Single-leg Romanian Deadlift','Calf Raise','Reverse Fly','Cable Wood Chop','Jump Squat','Dumbbell Push Press','Explosive Incline Push-up','Lateral Bound','Dumbbell Step-up','Cable Rotational Punch','Hip Flexor Stretch','Thoracic Rotation','Shoulder Mobility','Bodyweight Squat','Fast Calf Raise','Dumbbell Squat','Dumbbell Bench Press'];const $=id=>document.getElementById(id);const key='workout-tracker-v1';let sets=[];try{sets=JSON.parse(localStorage.getItem(key)||'[]')}catch{};if(!Array.isArray(sets))sets=[];const save=()=>localStorage.setItem(key,JSON.stringify(sets));function choices(){const all=[...new Set([...exercises,...sets.map(s=>s.exercise)])].sort();for(const id of ['exercise','chartExercise']){const old=$(id).value;$(id).innerHTML=all.map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');if(all.includes(old))$(id).value=old}}function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function formLink(){const ex=$('custom').value.trim()||$('exercise').value;$('formlink').href='https://www.youtube.com/results?search_query='+encodeURIComponent(ex+' exercise proper form')}// Phase 7 quick logging keeps workout-tracker-v1 and the existing set record schema intact.
 let lastSavedId=null;
+const methodsKey='district-flatwater-exercise-tracking';
+let methods=new Map();
+try{methods=new Map(JSON.parse(localStorage.getItem(methodsKey)||'[]'))}catch{}
+function exerciseMethod(name,prescription=''){
+  return methods.get(name) || FitnessInsights.trackingMode(name,prescription,lastSetFor(name));
+}
+function comparableSet(name,mode,index){
+  const today=localDay(new Date());
+  const history=sets.filter(s=>s.exercise===name && localDay(s.date)<today &&
+    (s.tracking?s.tracking===mode:mode==='time'?s.unit==='seconds':s.unit!=='seconds' && mode!=='band'))
+    .sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const last=history.at(-1);
+  return last && history.filter(s=>localDay(s.date)===localDay(last.date))[index];
+}
 function setSummary(record){
-  return (Number(record.weight) ? record.weight+' lb × ' : '')+record.reps+(record.unit==='seconds'?' sec':' reps');
+  return (record.band?record.band+' × ':'')+(Number(record.weight) ? record.weight+' lb × ' : '')+record.reps+(record.unit==='seconds'?' sec':' reps');
 }
 function entryUnit(){return $('amountLabel').textContent==='Seconds'?'seconds':'reps'}
 
@@ -17,24 +31,8 @@ function lastSetFields(s){
   return {weight:Number(s.weight),reps:Number(s.reps),type:match?match[1]:'Standard',notes:match?note.slice(match[0].length):note};
 }
 function updateLastSetHint(){
-  const s=lastSetFor(selectedExercise());
-  $('useLastSet').disabled=!s;
-  $('repeatLastSet').disabled=!s;
-  $('lastSetHint').textContent=s?'Last logged: '+Number(s.weight)+' lb × '+Number(s.reps)+' reps · '+new Date(s.date).toLocaleDateString():'No prior sets for this exercise.';
-  $('repeatLastSet').textContent=s?'Log '+setSummary(s):'Repeat last set';
-  if(s)$('lastSetHint').textContent='Last set · '+setSummary(s)+' · '+new Date(s.date).toLocaleDateString();
   formLink();
   refreshPlannedLog();
-}
-function populateFromLast(){
-  const s=lastSetFor(selectedExercise());if(!s)return false;
-  const values=lastSetFields(s);
-  if(!Number.isFinite(values.weight)||values.weight<0||!Number.isInteger(values.reps)||values.reps<1)return false;
-  $('weight').value=values.weight;
-  $('reps').value=values.reps;
-  $('setType').value=values.type;
-  $('notes').value=values.notes;
-  return true;
 }
 function renderRecentExercises(){
   const target=$('recentExercises');target.replaceChildren();
@@ -52,7 +50,7 @@ function renderRecentExercises(){
       const found=[...$('exercise').options].some(option=>option.value===name);
       $('custom').value=found?'':name;
       if(found)$('exercise').value=name;
-      populateFromLast();updateLastSetHint();
+      updateLastSetHint();
     };
     target.append(button);
   });
@@ -65,7 +63,7 @@ function renderTodaySets(){
   if(!todayRecords.length){const p=document.createElement('p');p.className='help';p.textContent='No sets logged today.';target.append(p);return}
   todayRecords.reverse().forEach(s=>{
     const entry=document.createElement('div');entry.className='today-entry';
-    const title=document.createElement('strong');title.textContent=s.exercise;
+    const title=document.createElement('strong');title.textContent='✓ '+s.exercise;
     const detail=document.createElement('span');detail.textContent=Number(s.weight)+' lb × '+Number(s.reps)+' reps';
     detail.textContent=setSummary(s);
     entry.append(title,detail,editButton(s));target.append(entry);
@@ -107,6 +105,9 @@ function saveQuickSet(exercise,weight,reps,type,notes){
     setLogFeedback('Enter a valid exercise, weight, and whole-number reps.',true);return false;
   }
   const record={id:Date.now()+Math.random(),date:new Date().toISOString(),exercise,weight,reps,notes:(type==='Standard'?'':'['+type+'] ')+notes};
+  record.tracking=$('trackMode').value;
+  if(record.tracking!=='load')record.weight=0;
+  if(record.tracking==='band')record.band=$('bandName').value.trim();
   if(entryUnit()==='seconds')record.unit='seconds';
   // Do not alter in-memory history unless the persistent write succeeds.
   const updated=sets.concat(record);
@@ -126,23 +127,25 @@ function saveQuickSet(exercise,weight,reps,type,notes){
   return true;
 }
 choices();formLink();
-$('exercise').onchange=()=>{if(!$('custom').value.trim())populateFromLast();updateLastSetHint()};
+$('exercise').onchange=()=>{updateLastSetHint()};
 $('custom').oninput=updateLastSetHint;
-$('custom').addEventListener('change',()=>{if($('custom').value.trim())populateFromLast();updateLastSetHint()});
-$('useLastSet').onclick=()=>{if(populateFromLast())setLogFeedback('Last values filled in. Adjust them or save the set.')};
-$('repeatLastSet').onclick=()=>{
-  const name=selectedExercise(),s=lastSetFor(name);
-  if(!s)return;
-  const values=lastSetFields(s);
-  populateFromLast();
-  saveQuickSet(name,values.weight,values.reps,values.type,values.notes);
+$('custom').addEventListener('change',()=>{updateLastSetHint()});
+$('useLastSet').onclick=()=>{
+  $('weight').value=$('useLastSet').dataset.weight;
+  $('reps').focus();
+};
+$('trackMode').onchange=()=>{
+  methods.set(selectedExercise(),$('trackMode').value);
+  localStorage.setItem(methodsKey,JSON.stringify([...methods]));
+  renderPlannedLog();
+
 };
 $('form').onsubmit=e=>{
   e.preventDefault();
   const ok=saveQuickSet(selectedExercise(),Number($('weight').value),Number($('reps').value),$('setType').value,$('notes').value.trim());
   if(ok){
     $('notes').value='';
-    // Keep the chosen exercise and values for the next set.
+    $('reps').value='';
   }
 };
 document.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>{
@@ -158,9 +161,9 @@ $('undoSet').onclick=()=>{
   try{localStorage.setItem(key,JSON.stringify(updated))}
   catch(err){setLogFeedback('Could not undo; storage is unavailable.',true);return}
   sets=updated;lastSavedId=null;$('undoSet').hidden=true;
-  refreshQuickLog();selectLogMove(removed.exercise);setLogFeedback('Last saved set removed.');
+  skipRest();refreshQuickLog();selectLogMove(removed.exercise);setLogFeedback('Last saved set removed.');
 };
-renderTodaySets();renderRecentExercises();updateLastSetHint();document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['dashboard','plan','power','log','history','progress'].forEach(id=>$(id).hidden=id!==b.dataset.tab);if(b.dataset.tab==='dashboard'){renderDashboard();renderWeeklySchedule()};if(b.dataset.tab==='power')renderPowerCycle();if(b.dataset.tab==='history')renderHistory();if(b.dataset.tab==='progress'){draw();window.refreshPhase8Analytics?.()}});function renderHistory(){$('entries').innerHTML=sets.length?'':'<p>No sets logged yet.</p>';[...sets].reverse().forEach(s=>{const a=document.createElement('article');const title=document.createElement('strong');title.textContent=s.exercise+' — '+s.weight+' lb × '+s.reps;const small=document.createElement('small');small.textContent=new Date(s.date).toLocaleString()+(s.notes?' · '+s.notes:'');const del=document.createElement('button');del.textContent='Delete';del.onclick=()=>{if(confirm('Delete this set?')){sets=sets.filter(x=>x.id!==s.id);save();renderHistory();refreshQuickLog()}};title.textContent=s.exercise+' — '+setSummary(s);a.append(del,editButton(s),title,document.createElement('br'),small);$('entries').append(a)})}function draw(){const c=$('chart'),ctx=c.getContext('2d'),data=sets.filter(s=>s.exercise===$('chartExercise').value).sort((a,b)=>a.date.localeCompare(b.date));ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#526174';ctx.font='17px sans-serif';if(!data.length){ctx.fillText('Log sets to see your progress.',30,65);$('summary').textContent='';return}const metric=$('metric').value;const values=data.map(x=>metric==='volume'?x.weight*x.reps:metric==='estimated'?x.weight*(1+x.reps/30):x.weight);const weights=values,min=Math.min(...weights),max=Math.max(...weights),lo=Math.max(0,min-5),hi=max+5;ctx.strokeStyle='#dce3ed';for(let i=0;i<=4;i++){let y=260-i*50;ctx.beginPath();ctx.moveTo(55,y);ctx.lineTo(610,y);ctx.stroke();ctx.fillText((lo+(hi-lo)*i/4).toFixed(0),12,y+5)}ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#2563eb';data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()});$('summary').textContent=data.length+' sets · Best '+metric+': '+max.toFixed(1)+' · Latest: '+values[values.length-1].toFixed(1)}$('chartExercise').onchange=draw;$('metric').onchange=draw;$('export').onclick=()=>{const rows=[['Date','Exercise','Weight (lb)','Reps','Notes'],...sets.map(s=>[s.date,s.exercise,s.weight,s.reps,s.notes])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');saveExportFile('workout-history.csv',csv,'text/csv')};
+renderTodaySets();renderRecentExercises();updateLastSetHint();document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['dashboard','plan','power','log','history','progress'].forEach(id=>$(id).hidden=id!==b.dataset.tab);if(b.dataset.tab==='dashboard'){renderDashboard();renderWeeklySchedule()};if(b.dataset.tab==='power')renderPowerCycle();if(b.dataset.tab==='history')renderHistory();if(b.dataset.tab==='progress'){draw();window.refreshPhase8Analytics?.()}});function renderHistory(){$('entries').innerHTML=sets.length?'':'<p>No sets logged yet.</p>';[...sets].reverse().forEach(s=>{const a=document.createElement('article');const title=document.createElement('strong');title.textContent=s.exercise+' — '+s.weight+' lb × '+s.reps;const small=document.createElement('small');small.textContent=new Date(s.date).toLocaleString()+(s.notes?' · '+s.notes:'');const del=document.createElement('button');del.textContent='Delete';del.onclick=()=>{if(confirm('Delete this set?')){sets=sets.filter(x=>x.id!==s.id);save();renderHistory();refreshQuickLog()}};title.textContent=s.exercise+' — '+setSummary(s);a.append(del,editButton(s),title,document.createElement('br'),small);$('entries').append(a)})}function draw(){const c=$('chart'),ctx=c.getContext('2d'),data=sets.filter(s=>s.exercise===$('chartExercise').value).sort((a,b)=>a.date.localeCompare(b.date));ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#526174';ctx.font='17px sans-serif';if(!data.length){ctx.fillText('Log sets to see your progress.',30,65);$('summary').textContent='';return}const metric=$('metric').value;const values=data.map(x=>metric==='volume'?x.weight*x.reps:metric==='estimated'?x.weight*(1+x.reps/30):x.weight);const weights=values,min=Math.min(...weights),max=Math.max(...weights),lo=Math.max(0,min-5),hi=max+5;ctx.strokeStyle='#dce3ed';for(let i=0;i<=4;i++){let y=260-i*50;ctx.beginPath();ctx.moveTo(55,y);ctx.lineTo(610,y);ctx.stroke();ctx.fillText((lo+(hi-lo)*i/4).toFixed(0),12,y+5)}ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#2563eb';data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()});$('summary').textContent=data.length+' sets · Best '+metric+': '+max.toFixed(1)+' · Latest: '+values[values.length-1].toFixed(1)}$('chartExercise').onchange=draw;$('metric').onchange=draw;$('export').onclick=()=>{const rows=[['Date','Exercise','Weight (lb)','Reps','Notes','Seconds','Band resistance','Tracking method'],...sets.map(s=>[s.date,s.exercise,s.weight,s.unit==='seconds'?'':s.reps,s.notes,s.unit==='seconds'?s.reps:'',s.band||'',s.tracking||''])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');saveExportFile('workout-history.csv',csv,'text/csv')};
 let duration=90,remaining=90,interval=null,restDeadline=null;
 // Timer options live under their own key; workout-tracker-v1 history is unchanged.
 const restSettingsKey='district-flatwater-rest-timer-settings-v1';
@@ -229,7 +232,9 @@ function syncRestScreenAwake(){
 }
 function clock(){
   const m=Math.floor(remaining/60),s=remaining%60;
+  $('dockRest').hidden=!interval;
   $('clock').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  $('dockClock').textContent=$('clock').textContent;
 }
 function pause(){
   if(interval){
@@ -261,6 +266,8 @@ function skipRest(){
   $('start').textContent='Start rest';
   $('restStatus').textContent='Ready for your next set.';
 }
+$('dockSkip').onclick=skipRest;
+$('dockExtend').onclick=()=>$('extendRest').click();
 $('skipRest').onclick=skipRest;
 $('extendRest').onclick=()=>{
   if(interval){restDeadline+=30000;tickRest()}
@@ -273,7 +280,7 @@ function startRest(){
   restDeadline=Date.now()+remaining*1000;
   $('restStatus').textContent='Rest period in progress.';
   $('start').textContent='Pause rest';
-  interval=setInterval(tickRest,250);
+  interval=setInterval(tickRest,250);clock();
   syncRestScreenAwake();
 }
 $('start').onclick=()=>{
@@ -514,7 +521,7 @@ $('savePlan').addEventListener('click',()=>{
   }catch(err){setFeedback('Could not save your schedule. Check available browser storage.',true);}
 });
 $('backup').onclick=()=>{
-  const data=JSON.stringify({version:5,sets,plan:planState,powerCycle:powerState},null,2);
+  const data=JSON.stringify({version:6,trackingMethods:[...methods],sets,plan:planState,powerCycle:powerState},null,2);
   saveExportFile('workout-backup.json',data,'application/json');
 };
 $('restore').onchange=async e=>{
@@ -523,6 +530,8 @@ $('restore').onchange=async e=>{
     if(f.size>5e6)throw Error('Backup is too large');
     const obj=JSON.parse(await f.text());
     if(!Array.isArray(obj.sets)||!obj.sets.every(s=>typeof s.exercise==='string'&&Number.isFinite(Number(s.weight))&&Number.isFinite(Number(s.reps))&&typeof s.date==='string'))throw Error('Invalid workout history');
+    const restoredMethods=obj.trackingMethods;
+    if(restoredMethods!==undefined && !(Array.isArray(restoredMethods) && restoredMethods.every(pair=>Array.isArray(pair) && typeof pair[0]==='string' && ['load','band','body','time','quality'].includes(pair[1]))))throw Error('Invalid tracking methods');
     const restoredPlan=obj.plan===undefined?null:parsePlan(obj.plan);
     const restoredPower=obj.powerCycle===undefined?null:parsePowerState(obj.powerCycle);
     if(obj.powerCycle!==undefined&&!restoredPower)throw Error('Invalid power cycle settings');
@@ -532,6 +541,7 @@ $('restore').onchange=async e=>{
     localStorage.setItem(key,JSON.stringify(obj.sets));
     if(restoredPlan)localStorage.setItem(planKey,JSON.stringify(restoredPlan));
     if(restoredPower)localStorage.setItem(powerKey,JSON.stringify(restoredPower));
+    if(restoredMethods){localStorage.setItem(methodsKey,JSON.stringify(restoredMethods));methods=new Map(restoredMethods)}
     sets=obj.sets;
     if(restoredPlan){planState=restoredPlan;draftPlan=JSON.parse(JSON.stringify(planState));renderEditor();renderPlan();}
     if(restoredPower)powerState=restoredPower;
@@ -754,9 +764,6 @@ function selectLogMove(name){
   const listed=[...$('exercise').options].some(option=>option.value===name);
   $('custom').value=listed?'':name;
   if(listed)$('exercise').value=name;
-  if(!populateFromLast()){
-    $('weight').value='';$('reps').value='';$('notes').value='';$('setType').value='Standard';
-  }
   updateLastSetHint();
   $('exercise').dispatchEvent(new Event('change',{bubbles:true}));
 }
@@ -787,10 +794,11 @@ function nextLoggedMove(name){
   const pair=group.length===2?group:[];
   const next=pair.filter(pending).sort((a,b)=>done(a)-done(b))[0];
   const move=next || (pending(current)?current:moves.slice(index+1).find(pending)||moves.find(pending));
-  const restMatch=/\brest\s+(\d+)\s*(sec(?:onds?)?|s|min(?:utes?)?)\b/i.exec(current.prescription);
+  const restMatch=/\brest\s+(\d+)(?:\s*[-–]\s*\d+)?\s*(sec(?:onds?)?|s|min(?:utes?)?)\b/i.exec(current.prescription);
   return {move,complete:!move,between:next===pair[1] && Boolean(next) && done(pair[0])>done(next),
     rest:restMatch?Number(restMatch[1])*(/^m/i.test(restMatch[2])?60:1):null};
 }
+let entryContext;
 function renderPlannedLog(selectFirst=false){
   const sessions=loggerSessions();
   const weekday=new Date().getDay()||7;
@@ -818,15 +826,40 @@ function renderPlannedLog(selectFirst=false){
     const selected=move.name===selectedExercise();
     button.setAttribute('aria-pressed',String(selected));
     button.classList.toggle('selected',selected);
-    button.textContent=move.name+' · '+(move.prescription||'Open sets')+' · '+(counts.get(move.name)||0)+' logged today';
-    button.onclick=()=>{selectLogMove(move.name);$('weight').focus()};
+    button.textContent=((counts.get(move.name)||0)>=setTarget(move)?'✓ ':'')+move.name+' · '+(move.prescription||'Open sets')+' · '+(counts.get(move.name)||0)+' logged today';
+    button.onclick=()=>{selectLogMove(move.name);($('weightField').hidden?$('reps'):$('weight')).focus()};
     target.append(button);
   });
   const move=moves.find(m=>m.name===selectedExercise());
   const previous=lastSetFor(selectedExercise());
-  const timed=move?/\b(sec(?:ond)?s?)\b/i.test(move.prescription.split(/\brest\b/i)[0]):previous?.unit==='seconds';
-  $('amountLabel').textContent=timed?'Seconds':'Reps';
-  $('repeatLastSet').disabled=!previous || (previous.unit==='seconds')!==Boolean(timed);
+  const name=selectedExercise(),mode=exerciseMethod(name,move?.prescription);
+  const context=JSON.stringify([name,mode,logSession]);
+  if(context!==entryContext){
+    $('weight').value=0;$('reps').value='';$('notes').value='';$('setType').value='Standard';
+    $('bandName').value=previous?.band||'';
+    entryContext=context;
+  }
+  $('trackMode').value=mode;
+  const repeat=$('repeatLastSet');
+  repeat.disabled=!previous || (previous.tracking?previous.tracking!==mode:
+    mode!==(previous.unit==='seconds'?'time':'load'));
+  repeat.onclick=()=>{
+    const fields=lastSetFields(previous);
+    if(mode==='band')$('bandName').value=previous.band||'';
+    saveQuickSet(name,fields.weight,fields.reps,fields.type,fields.notes);
+    $('reps').value='';
+  };
+  $('weightField').hidden=mode!=='load';
+  $('bandField').hidden=mode!=='band';
+  $('bandName').required=mode==='band';
+  $('amountLabel').textContent=mode==='time'?'Seconds':mode==='quality'?'Quality reps':'Reps';
+  const reference=comparableSet(name,mode,counts.get(name)||0);
+  $('lastSetHint').textContent=reference?'Last time · '+setSummary(reference)+' · '+new Date(reference.date).toLocaleDateString():'No matching set from a previous day.';
+  $('useLastSet').hidden=mode!=='load'||!reference;
+  $('useLastSet').dataset.weight=reference?.weight??'';
+  const following=move && nextLoggedMove(name).move;
+  const upcoming=following?.name===move?.name && move?moves.slice(moves.indexOf(move)+1).find(m=>(counts.get(m.name)||0)<setTarget(m)):following;
+  $('nextExercise').textContent=upcoming?'Next exercise · '+upcoming.name:'';
   const hint=$('logPrescription');
   hint.hidden=false;
   if(move){
