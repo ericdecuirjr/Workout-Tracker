@@ -251,3 +251,8 @@ body:has(#dashboard[hidden]) .brand-header{display:none}
 .move-mark{border:1.5px solid #66717d;border-radius:50%;width:19px;height:19px;display:grid;place-items:center;font-size:13px}
 .complete .move-mark{color:white;border-color:#ae1930;background:#ae1930}
 .move-count{white-space:nowrap;font-variant-numeric:tabular-nums}
+.workout-summary summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+.summary-exercise{border-top:1px solid #d5d9df;padding:.75rem 0}
+.summary-set{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}
+.summary-set span{flex:1 1 12rem}
+#finishWorkout{width:100%;margin-top:.65rem;color:#8e1828;border:1px solid #aa2432;background:white}
