@@ -106,6 +106,7 @@ function saveQuickSet(exercise,weight,reps,type,notes){
   }
   const record={id:Date.now()+Math.random(),date:new Date().toISOString(),exercise,weight,reps,notes:(type==='Standard'?'':'['+type+'] ')+notes};
   record.session=logSession||'';
+  record.workoutTitle=loggerSessions().find(w=>w.key===logSession)?.title||'Free workout';
   record.tracking=$('trackMode').value;
   if(record.tracking!=='load')record.weight=0;
   if(record.tracking==='band')record.band=$('bandName').value.trim();
@@ -164,7 +165,109 @@ $('undoSet').onclick=()=>{
   sets=updated;lastSavedId=null;$('undoSet').hidden=true;
   skipRest();refreshQuickLog();selectLogMove(removed.exercise);setLogFeedback('Last saved set removed.');
 };
-renderTodaySets();renderRecentExercises();updateLastSetHint();document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['dashboard','plan','power','log','history','progress'].forEach(id=>$(id).hidden=id!==b.dataset.tab);if(b.dataset.tab==='dashboard'){renderDashboard();renderWeeklySchedule()};if(b.dataset.tab==='power')renderPowerCycle();if(b.dataset.tab==='history')renderHistory();if(b.dataset.tab==='progress'){draw();window.refreshPhase8Analytics?.()}});function renderHistory(){$('entries').innerHTML=sets.length?'':'<p>No sets logged yet.</p>';[...sets].reverse().forEach(s=>{const a=document.createElement('article');const title=document.createElement('strong');title.textContent=s.exercise+' — '+s.weight+' lb × '+s.reps;const small=document.createElement('small');small.textContent=new Date(s.date).toLocaleString()+(s.notes?' · '+s.notes:'');const del=document.createElement('button');del.textContent='Delete';del.onclick=()=>{if(confirm('Delete this set?')){sets=sets.filter(x=>x.id!==s.id);save();renderHistory();refreshQuickLog()}};title.textContent=s.exercise+' — '+setSummary(s);a.append(del,editButton(s),title,document.createElement('br'),small);$('entries').append(a)})}function draw(){const c=$('chart'),ctx=c.getContext('2d'),data=sets.filter(s=>s.exercise===$('chartExercise').value).sort((a,b)=>a.date.localeCompare(b.date));ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#526174';ctx.font='17px sans-serif';if(!data.length){ctx.fillText('Log sets to see your progress.',30,65);$('summary').textContent='';return}const metric=$('metric').value;const values=data.map(x=>metric==='volume'?x.weight*x.reps:metric==='estimated'?x.weight*(1+x.reps/30):x.weight);const weights=values,min=Math.min(...weights),max=Math.max(...weights),lo=Math.max(0,min-5),hi=max+5;ctx.strokeStyle='#dce3ed';for(let i=0;i<=4;i++){let y=260-i*50;ctx.beginPath();ctx.moveTo(55,y);ctx.lineTo(610,y);ctx.stroke();ctx.fillText((lo+(hi-lo)*i/4).toFixed(0),12,y+5)}ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#2563eb';data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()});$('summary').textContent=data.length+' sets · Best '+metric+': '+max.toFixed(1)+' · Latest: '+values[values.length-1].toFixed(1)}$('chartExercise').onchange=draw;$('metric').onchange=draw;$('export').onclick=()=>{const rows=[['Date','Exercise','Weight (lb)','Reps','Notes','Seconds','Band resistance','Tracking method'],...sets.map(s=>[s.date,s.exercise,s.weight,s.unit==='seconds'?'':s.reps,s.notes,s.unit==='seconds'?s.reps:'',s.band||'',s.tracking||''])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');saveExportFile('workout-history.csv',csv,'text/csv')};
+renderTodaySets();renderRecentExercises();updateLastSetHint();document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['dashboard','plan','power','log','history','progress'].forEach(id=>$(id).hidden=id!==b.dataset.tab);if(b.dataset.tab==='dashboard'){renderDashboard();renderWeeklySchedule()};if(b.dataset.tab==='power')renderPowerCycle();if(b.dataset.tab==='history')renderHistory();if(b.dataset.tab==='progress'){draw();window.refreshPhase8Analytics?.()}});
+const finishKey='district-flatwater-finished-workouts-v1';
+let finishedWorkouts=[];
+try {
+  const stored=JSON.parse(localStorage.getItem(finishKey)||'[]');
+  if(validFinished(stored))finishedWorkouts=stored;
+}catch{}
+function validFinished(value){
+  return Array.isArray(value) && value.every(w=>w && typeof w.day==='string' &&
+    typeof w.session==='string' && typeof w.title==='string' && Array.isArray(w.moves) &&
+    w.moves.every(m=>m && typeof m.name==='string' && typeof m.prescription==='string'));
+}
+function workoutKey(day,session){return JSON.stringify([day,session??null])}
+function recordsForWorkout(day,session){
+  return sets.filter(s=>localDay(s.date)===day && s.session===session);
+}
+function historyNode(tag,text){
+  const el=document.createElement(tag);el.textContent=text;return el;
+}
+function openWorkoutSummary(day,session){
+  document.querySelector('[data-tab="history"]').click();
+  const key=workoutKey(day,session);
+  const card=[...$('entries').children].find(el=>el.dataset.workout===key);
+  if(card){card.open=true;card.scrollIntoView({block:'start'})}
+}
+function finishWorkout(){
+  const day=localDay(new Date()),session=logSession||'';
+  if(!recordsForWorkout(day,session).length)return;
+  const existing=finishedWorkouts.find(w=>w.day===day && w.session===session);
+  if(!existing){
+    const plan=loggerSessions().find(s=>s.key===session);
+    const snapshot={day,session,title:plan?.title||'Free workout',moves:(plan?.moves||[]).map(m=>({name:m.name,prescription:m.prescription||''}))};
+    const updated=[...finishedWorkouts,snapshot];
+    try{localStorage.setItem(finishKey,JSON.stringify(updated))}
+    catch{setLogFeedback('Could not save workout completion. Your logged sets are saved.',true);return}
+    finishedWorkouts=updated;
+  }
+  skipRest();renderHomeWorkout();openWorkoutSummary(day,session);
+}
+function exerciseLine(name,records){
+  const first=records[0];
+  const same=records.every(s=>Number(s.weight)===Number(first.weight) && s.band===first.band && s.unit===first.unit && s.tracking===first.tracking);
+  if(!same)return name+' · '+records.map(setSummary).join(' / ');
+  const load=first.band || (Number(first.weight)?first.weight+' lb':'');
+  return [name,load,records.map(s=>s.reps).join(', ')+(first.unit==='seconds'?' sec':' reps')].filter(Boolean).join(' · ');
+}
+function renderHistory(){
+  const target=$('entries');
+  const expanded=new Set([...target.querySelectorAll('details[open]')].map(el=>el.dataset.key));
+  target.replaceChildren();
+  const groups=new Map();
+  function group(day,session){
+    const key=workoutKey(day,session);
+    if(!groups.has(key))groups.set(key,{day,session,key,records:[]});
+    return groups.get(key);
+  }
+  for(const s of sets)group(localDay(s.date),s.session).records.push(s);
+  for(const w of finishedWorkouts)group(w.day,w.session).finished=w;
+  if(!groups.size){target.append(historyNode('p','No workouts logged yet.'));return}
+  const plans=loggerSessions();
+  for(const g of [...groups.values()].reverse().sort((a,b)=>b.day.localeCompare(a.day))){
+    const card=document.createElement('details');card.className='card workout-summary';
+    card.dataset.workout=card.dataset.key=g.key;card.open=expanded.has(g.key);
+    const title=g.finished?.title||g.records.find(s=>s.workoutTitle)?.workoutTitle||plans.find(s=>s.key===g.session)?.title||
+      (g.session===''?'Free workout':'Logged workout');
+    const label=historyNode('summary',g.day+' · '+title);
+    const exercises=new Map();
+    for(const s of g.records){
+      if(!exercises.has(s.exercise))exercises.set(s.exercise,[]);
+      exercises.get(s.exercise).push(s);
+    }
+    card.append(label,historyNode('p',(g.finished?'Finished · ':'')+g.records.length+(g.records.length===1?' set logged · ':' sets logged · ')+exercises.size+(exercises.size===1?' exercise logged':' exercises logged')));
+    if(g.finished?.moves.length){
+      const remaining=[];
+      for(const m of g.finished.moves){
+        const done=exercises.get(m.name)?.length||0,goal=setTarget(m);
+        if(Number.isFinite(goal)?done<goal:!done)remaining.push(m.name+(Number.isFinite(goal)?' ('+done+' of '+goal+')':''));
+      }
+      card.append(historyNode('p',(g.finished.moves.length-remaining.length)+' of '+g.finished.moves.length+' planned exercises complete'));
+      if(remaining.length)card.append(historyNode('p','Unfinished · '+remaining.join(', ')));
+    }
+    for(const [name,records] of exercises){
+      const row=document.createElement('details');row.className='summary-exercise';
+      row.dataset.key=JSON.stringify([g.key,name]);row.open=expanded.has(row.dataset.key);
+      row.append(historyNode('summary',exerciseLine(name,records)));
+      for(const [i,s] of records.entries()){
+        const line=document.createElement('div');line.className='summary-set';
+        const del=historyNode('button','Delete');del.type='button';
+        del.onclick=()=>{
+          if(!confirm('Delete this set?'))return;
+          const updated=sets.filter(x=>x!==s);
+          try{localStorage.setItem(key,JSON.stringify(updated))}catch{alert('Could not delete this set.');return}
+          sets=updated;refreshQuickLog();renderHistory();
+        };
+        line.append(historyNode('span','Set '+(i+1)+' · '+setSummary(s)+' · '+new Date(s.date).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+(s.notes?' · '+s.notes:'')),editButton(s),del);
+        row.append(line);
+      }
+      card.append(row);
+    }
+    target.append(card);
+  }
+}
+function draw(){const c=$('chart'),ctx=c.getContext('2d'),data=sets.filter(s=>s.exercise===$('chartExercise').value).sort((a,b)=>a.date.localeCompare(b.date));ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#526174';ctx.font='17px sans-serif';if(!data.length){ctx.fillText('Log sets to see your progress.',30,65);$('summary').textContent='';return}const metric=$('metric').value;const values=data.map(x=>metric==='volume'?x.weight*x.reps:metric==='estimated'?x.weight*(1+x.reps/30):x.weight);const weights=values,min=Math.min(...weights),max=Math.max(...weights),lo=Math.max(0,min-5),hi=max+5;ctx.strokeStyle='#dce3ed';for(let i=0;i<=4;i++){let y=260-i*50;ctx.beginPath();ctx.moveTo(55,y);ctx.lineTo(610,y);ctx.stroke();ctx.fillText((lo+(hi-lo)*i/4).toFixed(0),12,y+5)}ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#2563eb';data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()});$('summary').textContent=data.length+' sets · Best '+metric+': '+max.toFixed(1)+' · Latest: '+values[values.length-1].toFixed(1)}$('chartExercise').onchange=draw;$('metric').onchange=draw;$('export').onclick=()=>{const rows=[['Date','Exercise','Weight (lb)','Reps','Notes','Seconds','Band resistance','Tracking method'],...sets.map(s=>[s.date,s.exercise,s.weight,s.unit==='seconds'?'':s.reps,s.notes,s.unit==='seconds'?s.reps:'',s.band||'',s.tracking||''])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');saveExportFile('workout-history.csv',csv,'text/csv')};
 let duration=90,remaining=90,interval=null,restDeadline=null;
 // Timer options live under their own key; workout-tracker-v1 history is unchanged.
 const restSettingsKey='district-flatwater-rest-timer-settings-v1';
@@ -522,7 +625,7 @@ $('savePlan').addEventListener('click',()=>{
   }catch(err){setFeedback('Could not save your schedule. Check available browser storage.',true);}
 });
 $('backup').onclick=()=>{
-  const data=JSON.stringify({version:6,trackingMethods:[...methods],sets,plan:planState,powerCycle:powerState},null,2);
+  const data=JSON.stringify({version:7,finishedWorkouts,trackingMethods:[...methods],sets,plan:planState,powerCycle:powerState},null,2);
   saveExportFile('workout-backup.json',data,'application/json');
 };
 $('restore').onchange=async e=>{
@@ -531,6 +634,8 @@ $('restore').onchange=async e=>{
     if(f.size>5e6)throw Error('Backup is too large');
     const obj=JSON.parse(await f.text());
     if(!Array.isArray(obj.sets)||!obj.sets.every(s=>typeof s.exercise==='string'&&Number.isFinite(Number(s.weight))&&Number.isFinite(Number(s.reps))&&typeof s.date==='string'))throw Error('Invalid workout history');
+    const restoredFinished=obj.finishedWorkouts??[];
+    if(!validFinished(restoredFinished))throw Error('Invalid finished workouts');
     const restoredMethods=obj.trackingMethods;
     if(restoredMethods!==undefined && !(Array.isArray(restoredMethods) && restoredMethods.every(pair=>Array.isArray(pair) && typeof pair[0]==='string' && ['load','band','body','time','quality'].includes(pair[1]))))throw Error('Invalid tracking methods');
     const restoredPlan=obj.plan===undefined?null:parsePlan(obj.plan);
@@ -543,6 +648,8 @@ $('restore').onchange=async e=>{
     if(restoredPlan)localStorage.setItem(planKey,JSON.stringify(restoredPlan));
     if(restoredPower)localStorage.setItem(powerKey,JSON.stringify(restoredPower));
     if(restoredMethods){localStorage.setItem(methodsKey,JSON.stringify(restoredMethods));methods=new Map(restoredMethods)}
+    localStorage.setItem(finishKey,JSON.stringify(restoredFinished));
+    finishedWorkouts=restoredFinished;
     sets=obj.sets;
     if(restoredPlan){planState=restoredPlan;draftPlan=JSON.parse(JSON.stringify(planState));renderEditor();renderPlan();}
     if(restoredPower)powerState=restoredPower;
@@ -758,6 +865,13 @@ function renderHomeWorkout(){
   $('homeNext').textContent=next?.label||'';
   $('nextWorkoutCard').hidden=!next;
   const action=$('homeWorkoutAction');
+  const finished=finishedWorkouts.find(w=>w.day===localDay(new Date()) && w.session===(currentPosition()?position.session:session?.key));
+  if(finished){
+    $('homeSession').textContent=finished.title;
+    $('homeProgress').textContent='Workout finished';$('homeExercise').textContent='';
+    $('homeBar').hidden=true;action.textContent='View summary';
+    action.onclick=()=>openWorkoutSummary(finished.day,finished.session);return;
+  }
   action.textContent=current?(started?'Resume workout':'Start workout'):moves.length?'Review workout':'Log a free workout';
   action.onclick=()=>{
     logSession=moves.length?session.key:'';restoreMove=null;keepLogSession=true;
@@ -838,6 +952,10 @@ function renderPlannedLog(selectFirst=false){
   select.value=logSession;
   const session=sessions.find(s=>s.key===logSession);
   const moves=session?.moves||[];
+  const finished=finishedWorkouts.some(w=>w.day===localDay(new Date()) && w.session===(logSession||''));
+  $('finishWorkout').disabled=!recordsForWorkout(localDay(new Date()),logSession||'').length && !finished;
+  $('finishWorkout').textContent=finished?'View summary':'Finish workout';
+  $('finishWorkout').onclick=finished?()=>openWorkoutSummary(localDay(new Date()),logSession||''):finishWorkout;
   $('logTitle').textContent=session?.title||'Log a set';
   $('logRoutine').hidden=!moves.length;
   if(restoreMove){
