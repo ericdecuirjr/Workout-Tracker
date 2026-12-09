@@ -205,7 +205,7 @@
     window.open('https://chatgpt.com/','_blank','noopener,noreferrer');
   });
   output.addEventListener('input',()=>{
-    validated=null;byId('aiApplyPlan').disabled=true;
+    validated=null;byId('aiNew').disabled=byId('aiApplyPlan').disabled=true;
     byId('aiPreview').replaceChildren();
   });
   function readPlan(){
@@ -219,7 +219,7 @@
     return cleaned;
   }
   byId('aiReviewPlan').addEventListener('click',()=>{
-    validated=null;byId('aiApplyPlan').disabled=true;
+    validated=null;byId('aiNew').disabled=byId('aiApplyPlan').disabled=true;
     try{
       const proposal=readPlan(),preview=byId('aiPreview');
       preview.replaceChildren();
@@ -231,22 +231,29 @@
         card.append(title,detail);preview.append(card);
       });
       validated=proposal;
-      byId('aiApplyPlan').disabled=false;
-      feedback('Plan validated. Review the sessions, then apply to replace your custom weekly plan.');
+      byId('aiNew').disabled=byId('aiApplyPlan').disabled=false;
+      feedback('Plan validated. Review the sessions, then save a new plan or replace the selected one.');
     }catch(err){feedback('Could not preview plan: '+err.message,true);}
   });
+  byId('aiNew').onclick=()=>{
+    if(validated && addWeekly(validated)){
+      validated=null;
+      byId('aiNew').disabled=byId('aiApplyPlan').disabled=true;
+      feedback('New weekly plan saved and selected.'+(powerState.active?' Power cycle still active.':''));
+    }
+  };
   byId('aiApplyPlan').addEventListener('click',()=>{
     if(!validated){feedback('Preview a valid plan before applying it.',true);return;}
-    if(!confirm('Replace your current custom weekly plan? Saved workout history and your power cycle will stay unchanged.'))return;
+    if(!confirm('Replace “'+selectedPlan().name+'” and discard unsaved edits? Saved workout history and your power cycle will stay unchanged.'))return;
     try{
       // Commit before mutating memory; preserve localStorage plan key and backup schema.
-      localStorage.setItem(planKey,JSON.stringify(validated));
+      storePlans(withDays(validated));
       planState=JSON.parse(JSON.stringify(validated));
       draftPlan=JSON.parse(JSON.stringify(validated));
       renderEditor();renderPlan();renderWeeklySchedule();
       feedback('Custom plan saved! Your logged workouts remain intact.'+
         (powerState.active?' The power cycle is still active; choose “Use my custom weekly plan” to switch.':''));
-      validated=null;byId('aiApplyPlan').disabled=true;
+      validated=null;byId('aiNew').disabled=byId('aiApplyPlan').disabled=true;
     }catch{feedback('Could not save this plan. Check device storage; existing plan was not replaced.',true);}
   });
   buildPrompt();

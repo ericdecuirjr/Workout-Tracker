@@ -479,8 +479,89 @@ function parsePlan(data){
   }
   return clean.sort((a,b)=>a.weekday-b.weekday);
 }
-let planState=defaultPlan();
-try { const stored=JSON.parse(localStorage.getItem(planKey)); planState=parsePlan(stored)||planState; } catch {}
+function readPlans(data){
+  if(!Array.isArray(data?.items)||!data.items.length||data.items.length>5)throw Error('Invalid saved plans');
+  const ids=new Set();
+  const items=data.items.map(({id,name,days})=>{
+    const clean=parsePlan(days);
+    if(typeof id!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(id)||ids.has(id)||typeof name!=='string'||!name.trim()||name.length>60||!clean)throw Error('Invalid saved plan');
+    ids.add(id);
+    return {id,name,days:clean};
+  });
+  if(!ids.has(data.active))throw Error('Missing selected plan');
+  return {active:data.active,items};
+}
+function singlePlan(days){return {active:'original',items:[{id:'original',name:'My weekly plan',days}]}}
+let savedPlans=singlePlan(defaultPlan());
+try{
+  const data=JSON.parse(localStorage.getItem(planKey));
+  if(data)savedPlans=Array.isArray(data)?singlePlan(parsePlan(data)||defaultPlan()):readPlans(data);
+}catch{alert('Could not read saved plans. Restore a backup before saving changes.')}
+function selectedPlan(){return savedPlans.items.find(p=>p.id===savedPlans.active)}
+function weeklyKey(day){return 'weekly:'+(savedPlans.active==='original'?'':savedPlans.active+':')+day.weekday}
+let planState=selectedPlan().days;
+function withDays(days){
+  return {...savedPlans,items:savedPlans.items.map(p=>p===selectedPlan()?{...p,days}:p)};
+}
+function storePlans(next){
+  const clean=readPlans(next);
+  localStorage.setItem(planKey,JSON.stringify(clean));
+  savedPlans=clean;
+  planState=selectedPlan().days;
+}
+function showPlans(){
+  const list=$('savedWeekly');
+  list.replaceChildren(...savedPlans.items.map(p=>new Option(p.name,p.id)));
+  list.value=savedPlans.active;
+  $('planCount').textContent=savedPlans.items.length+' of 5 saved'+(powerState.active?' · Power cycle active':'');
+  $('copyWeekly').disabled=savedPlans.items.length>=5;
+  $('removeWeekly').disabled=savedPlans.items.length===1;
+}
+function refreshSelection(){
+  position=null;logSession=null;restoreMove=null;keepLogSession=false;
+  try{localStorage.removeItem(resumeKey)}catch{}
+  draftPlan=structuredClone(planState);
+  $('trainingDay').value='0';
+  renderEditor();renderPlan();renderWeeklySchedule();renderHomeWorkout();
+  setFeedback('');
+}
+function changeSelection(next){
+  collectDraftEdits();
+  if(JSON.stringify(parsePlan(draftPlan))!==JSON.stringify(planState)&&!confirm('Discard unsaved schedule edits?'))return false;
+  try{storePlans(next)}catch{alert('Unable to save plans. Check device storage.');return false}
+  refreshSelection();
+  return true;
+}
+function askPlanName(initial){
+  const name=prompt('Workout plan name (up to 60 characters)',initial)?.trim();
+  if(!name)return;
+  if(name.length>60||savedPlans.items.some(p=>p.name.toLowerCase()===name.toLowerCase())){
+    alert('Choose a unique name up to 60 characters.');return;
+  }
+  return name;
+}
+function addWeekly(days){
+  if(savedPlans.items.length>=5){alert('All five slots are full. Delete a plan first.');return false}
+  const name=askPlanName('');
+  if(!name)return false;
+  const id=crypto.randomUUID();
+  return changeSelection({active:id,items:[...savedPlans.items,{id,name,days}]});
+}
+$('savedWeekly').onchange=e=>{
+  const active=e.target.value;
+  if(!changeSelection({...savedPlans,active}))showPlans();
+};
+$('copyWeekly').onclick=()=>{if(addWeekly(planState))$('planEditorCard').open=true};
+$('renameWeekly').onclick=()=>{
+  const name=askPlanName(selectedPlan().name);
+  if(!name)return;
+  try{storePlans({...savedPlans,items:savedPlans.items.map(p=>p===selectedPlan()?{...p,name}:p)});showPlans()}
+  catch{alert('Could not rename plan.')}
+};
+$('removeWeekly').onclick=()=>{
+  const items=savedPlans.items.filter(p=>p!==selectedPlan());
+  if(items.length&&confirm('Delete “'+selectedPlan().name+'” and switch to “'+items[0].name+'”? Workout history will be kept.'))changeSelection({active:items[0].id,items});
+};
 let draftPlan=JSON.parse(JSON.stringify(planState));
 const dayTitle = day => day.type==='Custom' ? (day.title || 'Custom') : day.type;
 const weekdayName = day => weekDays[day.weekday-1];
@@ -566,6 +647,7 @@ $('scheduleEditor').addEventListener('change',e=>{
   setFeedback('The selected workout template has been loaded. Tap Save weekly plan to keep it.');
 });
 function renderWeeklySchedule(){
+  showPlans();
   const target=$('weeklySchedule');target.replaceChildren();
   const today=((new Date().getDay()+6)%7)+1;
   const cycleActive=!!powerState?.active;
@@ -599,7 +681,7 @@ function renderPlan(){
     const buttons=document.createElement('div');buttons.className='row';
     const log=document.createElement('button');log.type='button';log.textContent='Log this';
     log.onclick=()=>{
-      logSession='weekly:'+day.weekday;
+      logSession=weeklyKey(day);
       restoreMove=null;keepLogSession=true;
       const inList=[...$('exercise').options].some(x=>x.value===name);
       $('custom').value=inList?'':name;
@@ -617,7 +699,7 @@ $('savePlan').addEventListener('click',()=>{
   const cleaned=parsePlan(draftPlan);
   if(!cleaned){setFeedback('Choose a different weekday for each training day. The same weekday cannot be used twice.',true);return;}
   try{
-    localStorage.setItem(planKey,JSON.stringify(cleaned));
+    storePlans(withDays(cleaned));
     planState=cleaned;
     draftPlan=JSON.parse(JSON.stringify(cleaned));
     renderEditor();renderPlan();renderWeeklySchedule();
@@ -625,7 +707,7 @@ $('savePlan').addEventListener('click',()=>{
   }catch(err){setFeedback('Could not save your schedule. Check available browser storage.',true);}
 });
 $('backup').onclick=()=>{
-  const data=JSON.stringify({version:7,finishedWorkouts,trackingMethods:[...methods],sets,plan:planState,powerCycle:powerState},null,2);
+  const data=JSON.stringify({version:8,savedPlans,finishedWorkouts,trackingMethods:[...methods],sets,plan:planState,powerCycle:powerState},null,2);
   saveExportFile('workout-backup.json',data,'application/json');
 };
 $('restore').onchange=async e=>{
@@ -639,19 +721,20 @@ $('restore').onchange=async e=>{
     const restoredMethods=obj.trackingMethods;
     if(restoredMethods!==undefined && !(Array.isArray(restoredMethods) && restoredMethods.every(pair=>Array.isArray(pair) && typeof pair[0]==='string' && ['load','band','body','time','quality'].includes(pair[1]))))throw Error('Invalid tracking methods');
     const restoredPlan=obj.plan===undefined?null:parsePlan(obj.plan);
+    const restoredLibrary=obj.savedPlans!==undefined?readPlans(obj.savedPlans):restoredPlan?withDays(restoredPlan):null;
     const restoredPower=obj.powerCycle===undefined?null:parsePowerState(obj.powerCycle);
     if(obj.powerCycle!==undefined&&!restoredPower)throw Error('Invalid power cycle settings');
     if(obj.plan!==undefined&&!restoredPlan)throw Error('Invalid weekly plan');
-    const label=(restoredPlan||restoredPower)?'workout history and plan settings':'workout history';
+    const label=obj.savedPlans?"workout history and ALL saved plans":(restoredPlan||restoredPower)?'workout history and plan settings':'workout history';
     if(!confirm(`Replace current ${label} with this backup?`))return;
     localStorage.setItem(key,JSON.stringify(obj.sets));
-    if(restoredPlan)localStorage.setItem(planKey,JSON.stringify(restoredPlan));
+    if(restoredLibrary)storePlans(restoredLibrary);
     if(restoredPower)localStorage.setItem(powerKey,JSON.stringify(restoredPower));
     if(restoredMethods){localStorage.setItem(methodsKey,JSON.stringify(restoredMethods));methods=new Map(restoredMethods)}
     localStorage.setItem(finishKey,JSON.stringify(restoredFinished));
     finishedWorkouts=restoredFinished;
     sets=obj.sets;
-    if(restoredPlan){planState=restoredPlan;draftPlan=JSON.parse(JSON.stringify(planState));renderEditor();renderPlan();}
+    if(restoredLibrary)refreshSelection();
     if(restoredPower)powerState=restoredPower;
     renderPowerCycle();renderWeeklySchedule();
     lastSavedId=null;$('undoSet').hidden=true;refreshQuickLog();renderHistory();
@@ -884,7 +967,7 @@ let logContext='';
 function loggerSessions(){
   const week=cycleStatus().week;
   const sessions=planState.map(day=>({
-    key:'weekly:'+day.weekday, weekday:day.weekday, active:!powerState.active,
+    key:weeklyKey(day), weekday:day.weekday, active:!powerState.active,
     title:dayTitle(day), label:weekdayName(day)+' · '+dayTitle(day), moves:day.moves
   }));
   const viewedWeek=Number(logSession?.split(':')[1]);
@@ -914,7 +997,7 @@ function setTarget(move){
 function todayMoveCounts(session=logSession){
   const counts=new Map(),today=localDay(new Date());
   for(const set of sets){
-    if(localDay(set.date)===today && (session===null || set.session===undefined || set.session===session))counts.set(set.exercise,(counts.get(set.exercise)||0)+1);
+    if(localDay(set.date)===today && (session===null || (set.session===undefined && savedPlans.active==='original') || set.session===session))counts.set(set.exercise,(counts.get(set.exercise)||0)+1);
   }
   return counts;
 }
