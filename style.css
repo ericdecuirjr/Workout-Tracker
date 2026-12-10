@@ -289,5 +289,5 @@ body{background:#faf9f6;color:#101e38}
 
 /* The Home banner carries its own wordmark. */
 body:has(#dashboard:not([hidden])) .brand-header { justify-content: center; }
-body:has(#dashboard:not([hidden])) .brand-header .fitness-banner { width: 50%; height: auto; }
+body:has(#dashboard:not([hidden])) .brand-header .fitness-banner { width: 100%; height: auto; }
 body:has(#dashboard:not([hidden])) .brand-header > strong { display: none; }
