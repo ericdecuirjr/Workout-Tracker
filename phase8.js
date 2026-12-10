@@ -117,7 +117,7 @@
     else names.forEach(name=>select.add(new Option(name,name)));
     if(names.includes(existing))select.value=existing;
     const exercise=select.value;
-    const exerciseSets=relevant.filter(s=>s.exercise===exercise).sort((a,b)=>a.date.localeCompare(b.date));
+    const exerciseSets=relevant.filter(s=>s.exercise===exercise && s.purpose!=='warmup').sort((a,b)=>a.date.localeCompare(b.date));
     const filtered=exerciseSets.filter(s=>Number(s.weight)>0&&Number(s.reps)<=12);
     const points=weekly.map(w=>{
       const from=w.from,to=shiftWeeks(from,1);
@@ -131,7 +131,7 @@
     else {
       const peak=Math.max(...exerciseSets.map(s=>Number(s.weight)));
       const best=filtered.length?Math.max(...filtered.map(s=>Number(s.weight)*(1+Number(s.reps)/30))):null;
-      text.textContent=exerciseSets.length+' logged sets · Heaviest: '+formatted(peak)+' lb'+
+      text.textContent=exerciseSets.length+' working sets · Heaviest: '+formatted(peak)+' lb'+
         (best===null?'':' · Best estimated 1RM: '+Math.round(best)+' lb')+
         '. Estimates use Epley (1–12 reps) and are not tested maxes.';
     }
