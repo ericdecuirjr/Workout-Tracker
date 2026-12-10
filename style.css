@@ -286,3 +286,8 @@ body{background:#faf9f6;color:#101e38}
 #log .log-form>details>summary{min-height:40px;align-content:center}
 #trendValue{display:block;font-size:2rem;margin:1rem 0;color:#172740}
 .main-nav button.active{color:#a61330;background:#fff1f3}
+
+/* The Home banner carries its own wordmark. */
+body:has(#dashboard:not([hidden])) .brand-header { justify-content: center; }
+body:has(#dashboard:not([hidden])) .brand-header .fitness-banner { width: 50%; height: auto; }
+body:has(#dashboard:not([hidden])) .brand-header > strong { display: none; }
