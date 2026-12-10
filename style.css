@@ -291,3 +291,15 @@ body{background:#faf9f6;color:#101e38}
 body:has(#dashboard:not([hidden])) .brand-header { justify-content: center; }
 body:has(#dashboard:not([hidden])) .brand-header .fitness-banner { width: 100%; height: auto; }
 body:has(#dashboard:not([hidden])) .brand-header > strong { display: none; }
+
+/* Keep the shared tab header above scrolling content and below navigation. */
+.brand-header {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 20;
+  background: #faf9f6;
+}
+html { scroll-padding-top: calc(34px + 1.2rem + 1px + env(safe-area-inset-top, 0px)); }
+html:has(#dashboard:not([hidden])) {
+  scroll-padding-top: calc(min(50vw, 360px) + 1.2rem + 1px + env(safe-area-inset-top, 0px));
+}
