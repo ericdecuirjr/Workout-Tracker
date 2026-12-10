@@ -256,3 +256,13 @@ body:has(#dashboard[hidden]) .brand-header{display:none}
 .summary-set{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}
 .summary-set span{flex:1 1 12rem}
 #finishWorkout{width:100%;margin-top:.65rem;color:#8e1828;border:1px solid #aa2432;background:white}
+
+#setQueue{display:flex;flex-wrap:wrap;gap:.4rem}
+#setQueue:empty{display:none}
+#setQueue span{padding:.25rem .55rem;border-radius:1rem;background:#edf1f6;color:#38475a;font-size:.85rem}
+#setQueue [aria-current]{background:#183c62;color:white;font-weight:700}
+.set-purpose{border:0;padding:0;margin:.8rem 0;display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.set-purpose legend{font-weight:700;margin-bottom:.4rem}
+.set-purpose label{display:flex;align-items:center;justify-content:center;gap:.45rem;min-height:44px;margin:0;border:1px solid #a0adba;border-radius:.65rem}
+.set-purpose input{width:1rem;height:1rem;margin:0;accent-color:#183c62}
+.set-purpose label:has(:checked){background:#e7f1fb;border-color:#245581;color:#143a60;font-weight:700}

@@ -65,7 +65,7 @@
   function trackingMode(name, prescription='', previous) {
     if (/jump|bound|plyo/i.test(name)) return 'quality';
     if (/band/i.test(name)) return 'band';
-    if (/battle ropes?|plank/i.test(name) || /\b(sec(?:ond)?s?|min(?:ute)?s?)\b/i.test(prescription.split(/\brest\b/i)[0])) return 'time';
+    if (/battle ropes?|plank/i.test(name) || /\b(sec(?:ond)?s?|min(?:ute)?s?)\b/i.test(prescription.split(/\brest\b/i)[0].replace(/\b(?:lower|pause|hold)(?:\s+\w+){0,3}?\s+\d+\s*sec(?:onds?)?\b/gi,''))) return 'time';
     if (/bodyweight/i.test(name)) return 'body';
     return previous?.tracking || (previous?.unit==='seconds'?'time':'load');
   }
@@ -80,7 +80,7 @@
     const mode=method || trackingMode(name,'',raw.filter(s=>s.exercise===name).at(-1));
     const cues={band:'Repeat the same band and compare controlled reps.',body:'Build controlled bodyweight reps before changing difficulty.',time:'Repeat your interval in seconds while maintaining a consistent pace.',quality:'Keep reps crisp. End the set when speed or landing quality drops.'};
     if(cues[mode]) return {kind:mode==='quality'?'power':mode,message:cues[mode],weight:null,reps:null};
-    const entries=validSets(raw).filter(s=>s.exercise===name && (!s.tracking || s.tracking===mode) && s.unit!=='seconds' && isStandard(s) &&
+    const entries=validSets(raw).filter(s=>s.purpose!=='warmup' && s.exercise===name && (!s.tracking || s.tracking===mode) && s.unit!=='seconds' && isStandard(s) &&
       Number(s.reps)<=30 && new Date(s.date)<=new Date(now||Date.now()) &&
       localDay(s.date)!==today);
     const byDay=new Map();
