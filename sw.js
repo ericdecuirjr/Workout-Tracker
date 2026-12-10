@@ -1,6 +1,6 @@
 // Versioned, network-first PWA cache. Refresh the shell after every deployment.
-const CACHE='workout-tracker-warmups-v1';
-const SHELL=['./','./index.html','./district-flatwater-fitness-banner.svg','./style.css?v=set-purpose-v1','./app.js?v=set-purpose-v1','./phase8.js?v=set-purpose-v1','./phase9-core.js?v=set-purpose-v1','./phase9.js?v=set-purpose-v1','./phase9-nav.js?v=9nav'];
+const CACHE='workout-tracker-focus-v1';
+const SHELL=['./','./index.html','./district-flatwater-fitness-banner.svg','./style.css?v=focus-v1','./app.js?v=focus-v1','./phase8.js?v=focus-v1','./phase9-core.js?v=focus-v1','./phase9.js?v=focus-v1','./phase9-nav.js?v=focus-v1'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));
 });

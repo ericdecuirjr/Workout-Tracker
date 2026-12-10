@@ -266,3 +266,23 @@ body:has(#dashboard[hidden]) .brand-header{display:none}
 .set-purpose label{display:flex;align-items:center;justify-content:center;gap:.45rem;min-height:44px;margin:0;border:1px solid #a0adba;border-radius:.65rem}
 .set-purpose input{width:1rem;height:1rem;margin:0;accent-color:#183c62}
 .set-purpose label:has(:checked){background:#e7f1fb;border-color:#245581;color:#143a60;font-weight:700}
+
+/* Focused mobile workout screens */
+body{background:#faf9f6;color:#101e38}
+.brand-header,body:has(#dashboard[hidden]) .brand-header{display:flex;align-items:center;gap:.75rem;text-align:left;padding:.6rem 0;border-bottom:1px solid #dddcd7}
+.brand-header strong{font-size:1.05rem;color:#14223d}
+.brand-header .fitness-banner{width:58px;height:34px;object-fit:contain;box-shadow:none;border-radius:3px}
+.screen-title,#focusExercise{font-size:clamp(1.65rem,6vw,2.15rem);line-height:1.12;letter-spacing:-.035em;margin:1rem 0 .35rem}
+#homeDate,.log-heading h2{color:#526174;font-size:1rem;margin:.25rem 0 .8rem}
+#dashboard .today-workout,#log .log-form,#progress .card{background:#fff;border:1px solid #dddcd7;box-shadow:none}
+#weekStrip{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;padding:.75rem 0}
+#weekStrip span:after{content:'';display:block;width:.65rem;height:.65rem;border-radius:50%;margin:.5rem auto;border:1px solid #6b7482}
+#weekStrip .scheduled:after{background:#ae1930;border-color:#ae1930}
+#weekStrip [aria-current]{font-weight:800;text-decoration:underline}
+.plan-link{width:100%;text-align:left;background:white;color:#15233f}
+#logPrescription{border:0;background:none;padding:0;color:#182744;margin:.65rem 0;font-size:1.3rem}
+#log .log-form>details,#warmReview{border-top:1px solid #dededc;padding:.55rem 0}
+#log summary,#progress summary{color:#172740;font-weight:650;cursor:pointer}
+#log .log-form>details>summary{min-height:40px;align-content:center}
+#trendValue{display:block;font-size:2rem;margin:1rem 0;color:#172740}
+.main-nav button.active{color:#a61330;background:#fff1f3}
