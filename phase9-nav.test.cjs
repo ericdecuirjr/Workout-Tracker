@@ -7,13 +7,13 @@ const build=fs.readFileSync('build-web.mjs','utf8');
 const nav=fs.readFileSync('phase9-nav.js','utf8');
 const sw=fs.readFileSync('sw.js','utf8');
 const pull=(pattern)=>[...html.matchAll(pattern)].map(x=>x[1]);
-test('Five primary navigation destinations including More',()=>{
+test('Five primary navigation destinations in approved order',()=>{
   const section=html.match(/<nav aria-label="Main navigation" class="main-nav">([\s\S]*?)<\/nav>/);
   assert.ok(section);
   const ids=[...section[1].matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]);
-  assert.deepEqual(ids,['dashboard','log','plan','progress']);
-  assert.match(section[1],/id="moreToggle"/);
-  assert.match(html,/id="moreMenu"[^>]*hidden/);
+  assert.deepEqual(ids,['dashboard','plan','log','history','progress']);
+
+
 });
 test('Secondary destinations still have native data-tab buttons',()=>{
   for(const tab of ['power','history'])assert.match(html,new RegExp('data-tab="'+tab+'"'));
@@ -27,12 +27,12 @@ test('Quick links land at existing feature IDs',()=>{
 });
 test('All collapsible feature cards are balanced and available',()=>{
   assert.equal((html.match(/<details\b/g)||[]).length,(html.match(/<\/details>/g)||[]).length);
-  for(const id of ['planEditorCard','coachCard','aiCustomizerCard','progressionCard','muscleAnalysisCard','strengthAnalysisCard','exerciseChartCard'])
+  for(const id of ['planEditorCard','coachCard','aiCustomizerCard','progressionCard','muscleAnalysisCard','strengthAnalysisCard'])
     assert.match(html,new RegExp('<details id="'+id+'"'));
 });
 test('Bundled app and offline cache include the navigation controller',()=>{
   assert.match(build,/'phase9-nav\.js'/);
-  assert.match(html,/phase9-nav\.js\?v=9nav/);
-  assert.match(sw,/phase9-nav\.js\?v=9nav/);
+  assert.match(html,/phase9-nav\.js\?v=focus-v1/);
+  assert.match(sw,/phase9-nav\.js\?v=focus-v1/);
   assert.match(nav,/updateNav/);
 });

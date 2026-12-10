@@ -272,7 +272,7 @@ function renderHistory(){
     target.append(card);
   }
 }
-function draw(){const c=$('chart'),ctx=c.getContext('2d'),data=sets.filter(s=>s.exercise===$('chartExercise').value && ($('metric').value==='volume'||setPurpose(s)==='working')).sort((a,b)=>a.date.localeCompare(b.date));ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#526174';ctx.font='17px sans-serif';if(!data.length){ctx.fillText('Log sets to see your progress.',30,65);$('summary').textContent='';return}const metric=$('metric').value;const values=data.map(x=>metric==='volume'?x.weight*x.reps:metric==='estimated'?x.weight*(1+x.reps/30):x.weight);const weights=values,min=Math.min(...weights),max=Math.max(...weights),lo=Math.max(0,min-5),hi=max+5;ctx.strokeStyle='#dce3ed';for(let i=0;i<=4;i++){let y=260-i*50;ctx.beginPath();ctx.moveTo(55,y);ctx.lineTo(610,y);ctx.stroke();ctx.fillText((lo+(hi-lo)*i/4).toFixed(0),12,y+5)}ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#2563eb';data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()});$('summary').textContent=data.length+' sets · Best '+metric+': '+max.toFixed(1)+' · Latest: '+values[values.length-1].toFixed(1)}$('chartExercise').onchange=draw;$('metric').onchange=draw;$('export').onclick=()=>{const rows=[['Date','Exercise','Weight (lb)','Reps','Notes','Seconds','Band resistance','Tracking method','Set purpose'],...sets.map(s=>[s.date,s.exercise,s.weight,s.unit==='seconds'?'':s.reps,s.notes,s.unit==='seconds'?s.reps:'',s.band||'',s.tracking||'',purposeLabel(s)])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');saveExportFile('workout-history.csv',csv,'text/csv')};
+function draw(){const c=$('chart'),ctx=c.getContext('2d'),days=Number($('chartPeriod').value),cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setDate(cutoff.getDate()-days+1);const data=sets.filter(s=>(!days || new Date(s.date)>=cutoff) && s.exercise===$('chartExercise').value && ($('metric').value==='volume'||setPurpose(s)==='working')).sort((a,b)=>a.date.localeCompare(b.date));$('trendValue').textContent='';ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#526174';ctx.font='17px sans-serif';if(!data.length){ctx.fillText('Log sets to see your progress.',30,65);$('summary').textContent='';return}const metric=$('metric').value;const values=data.map(x=>metric==='volume'?x.weight*x.reps:metric==='estimated'?x.weight*(1+x.reps/30):x.weight);$('trendValue').textContent=Number(values.at(-1).toFixed(1))+' '+(metric==='volume'?'lb · reps':'lb');const weights=values,min=Math.min(...weights),max=Math.max(...weights),lo=Math.max(0,min-5),hi=max+5;ctx.strokeStyle='#dce3ed';for(let i=0;i<=4;i++){let y=260-i*50;ctx.beginPath();ctx.moveTo(55,y);ctx.lineTo(610,y);ctx.stroke();ctx.fillText((lo+(hi-lo)*i/4).toFixed(0),12,y+5)}ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle='#2563eb';data.forEach((s,i)=>{const x=65+(data.length===1?0:i*530/(data.length-1)),y=260-(values[i]-lo)/(hi-lo)*200;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill()});$('summary').textContent=data.length+' sets · Best '+metric+': '+max.toFixed(1)+' · Latest: '+values[values.length-1].toFixed(1)}$('chartExercise').onchange=draw;$('metric').onchange=draw;$('chartPeriod').onchange=draw;$('export').onclick=()=>{const rows=[['Date','Exercise','Weight (lb)','Reps','Notes','Seconds','Band resistance','Tracking method','Set purpose'],...sets.map(s=>[s.date,s.exercise,s.weight,s.unit==='seconds'?'':s.reps,s.notes,s.unit==='seconds'?s.reps:'',s.band||'',s.tracking||'',purposeLabel(s)])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');saveExportFile('workout-history.csv',csv,'text/csv')};
 let duration=90,remaining=90,interval=null,restDeadline=null;
 // Timer options live under their own key; workout-tracker-v1 history is unchanged.
 const restSettingsKey='district-flatwater-rest-timer-settings-v1';
@@ -660,9 +660,18 @@ function renderWeeklySchedule(){
   $('scheduleHeading').textContent=cycleActive?'This week’s power workouts':'This week’s schedule';
   $('activeProgram').textContent=cycleActive?`8-week power cycle · Week ${activeWeek} of 8 · ${phaseFor(activeWeek).title}`:'Using your custom weekly plan';
   $('programShortcut').textContent=cycleActive?'Open power cycle':'Explore 8-week power cycle';
+  $('homeDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'long'});
+  $('weekStrip').replaceChildren();
   weekDays.forEach((name,i)=>{
     const day=cycleActive?powerDays.find(d=>d.weekday===i+1):planState.find(x=>x.weekday===i+1);
     const label=cycleActive?(day?day.label+(day.optional?' · optional':''):'Rest day'):(day?dayTitle(day):'Rest day');
+    const marker=document.createElement('span');
+    marker.textContent=name.slice(0,3);
+    marker.classList.toggle('scheduled',Boolean(day));
+    marker.title=name+' · '+label;
+    marker.setAttribute('aria-label',marker.title);
+    if(today===i+1)marker.setAttribute('aria-current','date');
+    $('weekStrip').append(marker);
     const row=document.createElement('div');row.className='weekrow'+(today===i+1?' today':'');
     const left=document.createElement('strong');left.textContent=name+(today===i+1?' · Today':'');
     const right=document.createElement('span');right.textContent=label;
@@ -948,6 +957,7 @@ function renderHomeWorkout(){
   $('homeBar').hidden=!moves.length;
   $('homeBar').max=moves.length||1;$('homeBar').value=completed;
   const target=current && setTarget(current);
+  $('homeCue').textContent=current?(started?'Resume at':'First exercise'):'';
   $('homeExercise').textContent=current?current.name+(Number.isFinite(target)?' · Set '+((counts.get(current.name)||0)+1)+' of '+target:''):
     moves.length?'Workout complete':session?'No exercises planned':'';
   $('homeNext').textContent=next?.label||'';
@@ -956,7 +966,7 @@ function renderHomeWorkout(){
   const finished=finishedWorkouts.find(w=>w.day===localDay(new Date()) && w.session===(currentPosition()?position.session:session?.key));
   if(finished){
     $('homeSession').textContent=finished.title;
-    $('homeProgress').textContent='Workout finished';$('homeExercise').textContent='';
+    $('homeCue').textContent='';$('homeProgress').textContent='Workout finished';$('homeExercise').textContent='';
     $('homeBar').hidden=true;action.textContent='View summary';
     action.onclick=()=>openWorkoutSummary(finished.day,finished.session);return;
   }
@@ -1141,6 +1151,17 @@ function renderPlannedLog(selectFirst=false){
   const following=move && nextLoggedMove(name).move;
   const upcoming=following?.name===move?.name && move?moves.slice(moves.indexOf(move)+1).find(m=>(counts.get(m.name)||0)<setTarget(m)):following;
   $('nextExercise').textContent=upcoming?'Next exercise · '+upcoming.name:'';
+  $('focusExercise').textContent=name;
+  const warmRecords=recordsForWorkout(today,logSession||'').filter(s=>s.exercise===name && setPurpose(s)==='warmup');
+  $('warmReview').hidden=!warmRecords.length;
+  $('warmSummary').textContent=warmRecords.length+' warm-up'+(warmRecords.length===1?'':'s')+' logged';
+  $('warmRecords').replaceChildren();
+  for(const record of warmRecords){
+    const row=historyNode('div',setSummary(record));
+    row.className='summary-set';
+    row.append(editButton(record));
+    $('warmRecords').append(row);
+  }
   const hint=$('logPrescription');
   hint.hidden=false;
   if(move){
@@ -1148,8 +1169,8 @@ function renderPlannedLog(selectFirst=false){
     const total=setTarget(move);
     const progress=Number.isFinite(total) && done<total?'Working set '+(done+1)+' of '+total:done+' working sets logged';
     const paired=supersetLabel(move) && moves.filter(m=>supersetLabel(m)===supersetLabel(move)).length===2;
-    hint.textContent=moves.every(m=>(counts.get(m.name)||0)>=setTarget(m))?'Planned sets complete':move.name+' · '+(paired?'Round '+(done+1)+' · ':'')+(purpose==='warmup'?'Warm-up '+(warm+1):progress);
-  }else hint.textContent=session && !moves.length?'No exercises planned for this session.':selectedExercise();
+    hint.textContent=moves.every(m=>(counts.get(m.name)||0)>=setTarget(m))?'Planned sets complete':(paired?'Round '+(done+1)+' · ':'')+(purpose==='warmup'?'Warm-up '+(warm+1):progress);
+  }else hint.textContent=session && !moves.length?'No exercises planned for this session.':purpose==='warmup'?'Warm-up':'Working set';
   $('planDirections').textContent=move?.prescription||'';
   position={day:today,power:powerState.active,session:logSession,exercise:selectedExercise(),label:move?hint.textContent:selectedExercise()};
   try{localStorage.setItem(resumeKey,JSON.stringify(position))}catch{}
